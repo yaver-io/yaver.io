@@ -12,7 +12,6 @@ type StaticRoute = {
 const staticRoutes: StaticRoute[] = [
   { path: "", changeFrequency: "weekly", priority: 1.0 },
   { path: "/download", changeFrequency: "weekly", priority: 0.9 },
-  { path: "/remote-ai-coding-agent", changeFrequency: "monthly", priority: 0.9 },
   { path: "/about", changeFrequency: "monthly", priority: 0.8 },
   // { path: "/pricing", changeFrequency: "monthly", priority: 0.8 }, // hidden: Yaver is free
   { path: "/integrations", changeFrequency: "monthly", priority: 0.8 },
@@ -28,7 +27,6 @@ const staticRoutes: StaticRoute[] = [
   { path: "/docs/testing", changeFrequency: "monthly", priority: 0.6 },
   { path: "/docs/yaver-protocol", changeFrequency: "monthly", priority: 0.6 },
   { path: "/docs/unity", changeFrequency: "monthly", priority: 0.5 },
-  { path: "/faq", changeFrequency: "monthly", priority: 0.7 },
   { path: "/manuals", changeFrequency: "monthly", priority: 0.7 },
   { path: "/manuals/cli-setup", changeFrequency: "monthly", priority: 0.6 },
   { path: "/manuals/relay-setup", changeFrequency: "monthly", priority: 0.6 },

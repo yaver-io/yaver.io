@@ -10,7 +10,7 @@ const requireText = (source, expected, label) => {
 };
 
 const sitemap = read("app/sitemap.ts");
-for (const route of ["/pricing", "/remote-ai-coding-agent", "/about", "/docs/mcp", "/manuals/free-onprem", "/manuals/local-llm"]) {
+for (const route of ["/about", "/docs/mcp", "/manuals/free-onprem", "/manuals/local-llm"]) {
   requireText(sitemap, route, "sitemap");
 }
 

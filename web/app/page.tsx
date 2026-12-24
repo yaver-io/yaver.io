@@ -44,6 +44,9 @@ const USES = [
   { title: "It will not start", text: "Open the BIOS or the boot menu, choose a USB drive, and repair it." },
   { title: "It is frozen", text: "See the real screen, not a remote desktop that froze with it. Press Ctrl+Alt+Del." },
   { title: "It has no monitor", text: "A mini PC, a server or a Mac mini in a cupboard. Your phone is the screen, keyboard and mouse." },
+  { title: "It is off", text: "Turn it on, off or restart it from the app. The box presses the PC’s own power button through a small cable." },
+  { title: "It is not your PC", text: "Your parents’ PC, the one in the office, all of them in one app." },
+  { title: "Someone else needs it", text: "Give one person access to one PC by e-mail. Take it back at any time." },
 ];
 
 const STEPS = [
@@ -62,7 +65,9 @@ const SAFE = [
 const FAQ = [
   { q: "Do I install something on the PC?", a: "No. The PC sees a normal screen, keyboard and mouse. That is why it works before any system has loaded." },
   { q: "Do I need a public address or a Cloudflare account?", a: "No. You need a Yaver account and Wi-Fi, or a network cable, for the box." },
-  { q: "Can it switch on a PC that is off?", a: "Not by itself. Some PCs can start from a keyboard key; that is a setting in the PC." },
+  { q: "Can it switch on a PC that is off?", a: "Yes, in one of two ways: a small cable from the box to the PC’s power button, or Wake on LAN if the PC supports it. Turning it off and restarting work without either." },
+  { q: "Does it work with a Mac?", a: "Yes, any computer with a screen output and a USB port. A Mac opens its start-up options by holding the power button, so that needs a hand at the Mac." },
+  { q: "Is there a monthly fee?", a: "No monthly fee is planned. Video goes straight from the box to your phone, free and without a limit. When a network blocks that, it goes through our servers: 10 GB a month for 10 years is planned with every box, with extra packs for those who need more." },
   { q: "Does it use AI?", a: "No. You see the screen and you press the keys." },
   { q: "Can I buy one?", a: "Not yet. The box is in development. The plans are public if you want to build one." },
 ];
@@ -85,7 +90,7 @@ export default function Home() {
 
       <section className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
         <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">For the moments when nothing else works</h2>
-        <div className="mt-10 grid gap-10 md:grid-cols-3">
+        <div className="mt-10 grid gap-10 sm:grid-cols-2 md:grid-cols-3">
           {USES.map((u) => <div key={u.title}><h3 className="text-xl font-semibold">{u.title}</h3><p className="mt-2 text-lg leading-relaxed text-surface-300">{u.text}</p></div>)}
         </div>
       </section>
