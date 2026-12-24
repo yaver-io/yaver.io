@@ -116,8 +116,21 @@ Audit of the current state: `AUDIT_BOX_PIVOT_ALL_SURFACES_2026-12-25.md`.
      last. A step that erases a disk needs a yes in the app that names the disk and its size.
    - Limits to say in the app: a BIOS password or USB boot switched off in the BIOS stops it;
      a large image over the SIM costs data, so download on Wi-Fi or cable.
-   - Later: the same port can also be keyboard and mouse, which would make the stick optional.
-     Decide after the first box test, not now.
+   - Audit 25.12 (PiKVM, JetKVM and GL.iNet Comet ship the same thing, so it is proven):
+     - Show the image as a flash drive, not as a CD drive: the kernel's CD mode stops at about
+       2.2 GB and cannot be a DVD. Ubuntu images boot as a flash drive unchanged. Windows needs a
+       prepared image (Ventoy image holding the ISO, or a FAT32 stick image built once).
+     - Keep keyboard and mouse on the stick and the drive on the Pi port, as two separate USB
+       devices. Some BIOSes (reports on HP) drop the keyboard when it shares one device with a
+       drive. One drive at a time: two drives confuse some BIOSes.
+     - Own board: Compute Module 5 (device port separate from the host ports), not Compute
+       Module 4 (one shared USB 2.0 port).
+     - Drive is unbound unless a rescue is running, unbinds by itself after a time limit,
+       owner only, never a guest. Images are checked against a published checksum.
+     - Cannot be solved by the box: BIOS password, USB boot switched off, files on a BitLocker
+       disk without its recovery key, a dead disk, laptops (no power button wire), Macs.
+     - Unattended install: Ubuntu autoinstall file inside the image, which also puts the Yaver
+       agent back on the PC. Measure read speed on the first test (expected 20 to 30 MB/s).
    - First test target: the office PC that stopped at the `(initramfs)` prompt.
 
 ### Phase 2: phone app (iOS + Android), the main surface
