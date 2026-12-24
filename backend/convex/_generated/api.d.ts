@@ -21,6 +21,8 @@ import type * as auth from "../auth.js";
 import type * as authLogs from "../authLogs.js";
 import type * as authPasswordPolicy from "../authPasswordPolicy.js";
 import type * as billingWebhook from "../billingWebhook.js";
+import type * as boxes from "../boxes.js";
+import type * as boxPolicy from "../boxPolicy.js";
 import type * as byoMachines from "../byoMachines.js";
 import type * as cleanup from "../cleanup.js";
 import type * as cloudLifecycle from "../cloudLifecycle.js";
@@ -146,6 +148,8 @@ declare const fullApi: ApiFromModules<{
   authLogs: typeof authLogs;
   authPasswordPolicy: typeof authPasswordPolicy;
   billingWebhook: typeof billingWebhook;
+  boxes: typeof boxes;
+  boxPolicy: typeof boxPolicy;
   byoMachines: typeof byoMachines;
   cleanup: typeof cleanup;
   cloudLifecycle: typeof cloudLifecycle;

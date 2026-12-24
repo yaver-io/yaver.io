@@ -111,6 +111,7 @@ type physicalKVMStatus struct {
 	USBReady         bool   `json:"usbReady"`
 	Armed            bool   `json:"armed"`
 	Off              bool   `json:"off,omitempty"`
+	Asleep           bool   `json:"asleep,omitempty"`
 	LeaseActive      bool   `json:"leaseActive"`
 	LeaseRemainingMS uint32 `json:"leaseRemainingMs,omitempty"`
 	Code             string `json:"code,omitempty"`

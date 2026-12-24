@@ -11,6 +11,7 @@ import {
 import { relayEntitlementForUser } from "./userSettings";
 import { recommendPlacement } from "./edgePlacement";
 import { isMachineWakeable } from "./cloudMachines";
+import { deleteBoxSharesForDevice } from "./boxes";
 import {
   smartDeviceLabel,
   smartAliasSlug,
@@ -2200,6 +2201,8 @@ export const removeDevice = mutation({
     // the device row above, so this mutation can never wipe rows the
     // caller doesn't own (defense-in-depth — every table also has
     // its own userId column we filter on).
+
+    await deleteBoxSharesForDevice(ctx, args.deviceId);
 
     const sdkTokensForDevice = await ctx.db
       .query("sdkTokens")

@@ -1,7 +1,8 @@
 // PC rescue: see and control a PC through its Yaver box, even when the PC's own
 // software is not running (BIOS, boot menu, installer, frozen desktop).
 //
-// Picture: the box's HDMI capture card, polled as single JPEGs. iOS WKWebView
+// Picture: live video straight from the box (/kvm/live). Until it runs, and
+// whenever it can't, the capture card is polled as single JPEGs. iOS WKWebView
 // cannot render multipart MJPEG in an <img> (same reason as remote-desktop.tsx).
 // Input: the box's USB stick, via /kvm/*. This is NOT /rd/*, which shows the
 // box's own desktop. There is no AI on this screen.
@@ -9,11 +10,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { useColors } from "../src/context/ThemeContext";
+import { useAuth } from "../src/context/AuthContext";
 import { useDevice } from "../src/context/DeviceContext";
+import { getConvexSiteUrlSync } from "../src/lib/backendConfig";
+import { AccessError, SharedBoxWay, type BoxWay, type PowerDo, type PowerState } from "../src/lib/boxAccess";
 import { quicClient } from "../src/lib/quic";
 import { AppBackButton } from "../src/components/AppBackButton";
 import {
@@ -34,46 +38,63 @@ class KvmError extends Error {
   constructor(readonly problem: ControlProblem) { super(problem.message); }
 }
 
-async function kvmPost(deviceId: string, path: string, body: object = {}, timeoutMs = 15000): Promise<any> {
+async function kvmAsk(way: BoxWay, path: string, init: RequestInit, timeoutMs: number): Promise<any> {
   let parsed: any = null;
   let ok = false;
   try {
-    const res = await quicClient.agentRequest(deviceId, path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }, timeoutMs);
+    const res = await way.request(path, init, timeoutMs);
     parsed = await res.json().catch(() => null);
     ok = res.ok;
-  } catch {
-    throw new KvmError(controlProblem(null));
+  } catch (e) {
+    throw new KvmError(controlProblem(e instanceof AccessError && e.code === "NO_ACCESS" ? { code: "KVM_ACCESS_ENDED" } : null));
   }
   if (!ok) throw new KvmError(controlProblem(parsed));
   return parsed;
 }
 
+const kvmPost = (way: BoxWay, path: string, body: object = {}, timeoutMs = 15000) =>
+  kvmAsk(way, path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, timeoutMs);
+
 const asProblem = (e: unknown): ControlProblem => (e instanceof KvmError ? e.problem : controlProblem(null));
 
 // Points are reported in picture pixels, so letterboxing never shifts a click.
-function viewerHtml(frameUrl: string): string {
+function viewerHtml(frameUrl: string, pause: number): string {
   const src = JSON.stringify(frameUrl).replace(/</g, "\\u003c");
   return `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none}
-img{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style>
-</head><body><img id="s" draggable="false"><script>
-var s=document.getElementById('s'),base=${src},live=null;
+img,video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style>
+</head><body><img id="s" draggable="false"><video id="v" muted autoplay playsinline style="visibility:hidden"></video><script>
+var s=document.getElementById('s'),v=document.getElementById('v'),base=${src},live=null,video=false,pc=null;
 function post(o){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))}
 function setLive(v){if(v!==live){live=v;post({type:'live',live:v})}}
 var fails=0;
-function next(){var n=new Image(),done=false,t=setTimeout(function(){end(false)},5000);
+function next(){if(video){setTimeout(next,500);return}var n=new Image(),done=false,t=setTimeout(function(){end(false)},5000);
  function end(ok){if(done)return;done=true;clearTimeout(t);
-  if(ok){s.src=n.src;fails=0;setLive(true)}else if(++fails>=3)setLive(false);
-  setTimeout(next,ok?120:1000)}
+  if(video){}else if(ok){s.src=n.src;fails=0;setLive(true)}else if(++fails>=3)setLive(false);
+  setTimeout(next,ok?${pause}:1000)}
  n.onload=function(){end(true)};n.onerror=function(){end(false)};
  n.src=base+(base.indexOf('?')<0?'?':'&')+'t='+Date.now()}
 next();
-function pt(t){var w=s.naturalWidth,h=s.naturalHeight,k=Math.min(innerWidth/w,innerHeight/h);
+// Live video. Any failure goes back to single pictures and says so once.
+function endVideo(){if(!pc)return;var p=pc;pc=null;video=false;v.style.visibility='hidden';v.srcObject=null;p.close();post({type:'video',on:false})}
+function startVideo(servers){endVideo();if(!window.RTCPeerConnection){post({type:'video',on:false});return}
+ try{var p=pc=new RTCPeerConnection({iceServers:servers}),sent=false,last=0,still=0;
+ function send(){if(sent||pc!==p)return;sent=true;post({type:'offer',sdp:p.localDescription.sdp})}
+ p.addTransceiver('video',{direction:'recvonly'});
+ p.ontrack=function(e){v.srcObject=e.streams[0]||new MediaStream([e.track]);var g=v.play();g&&g.catch(function(){})};
+ p.onconnectionstatechange=function(){if(pc===p&&(p.connectionState==='failed'||p.connectionState==='closed'))endVideo()};
+ p.onicegatheringstatechange=function(){if(p.iceGatheringState==='complete')send()};
+ p.createOffer().then(function(o){return p.setLocalDescription(o)}).then(function(){setTimeout(send,2500)}).catch(function(){if(pc===p)endVideo()});
+ // Shown only once pictures really move, and dropped when they stop for 6 s.
+ var watch=setInterval(function(){if(pc!==p){clearInterval(watch);return}
+  // The clock of a live video runs on without pictures, so count the pictures.
+  var n=v.getVideoPlaybackQuality?v.getVideoPlaybackQuality().totalVideoFrames:v.currentTime;
+  if(n!==last&&v.videoWidth){last=n;still=0;if(!video){video=true;v.style.visibility='visible';post({type:'video',on:true})}setLive(true)}
+  else if(++still>=(video?6:20))endVideo()},1000);
+ }catch(e){endVideo()}}
+function answerVideo(sdp){if(pc)pc.setRemoteDescription({type:'answer',sdp:sdp}).catch(endVideo)}
+function pt(t){var w=video?v.videoWidth:s.naturalWidth,h=video?v.videoHeight:s.naturalHeight,k=Math.min(innerWidth/w,innerHeight/h);
  return {x:Math.floor((t.clientX-(innerWidth-w*k)/2)/k),y:Math.floor((t.clientY-(innerHeight-h*k)/2)/k),w:w,h:h}}
 var a=null,moved=false,two=false,held=false,wy=0,lp=null;
 document.addEventListener('touchstart',function(e){e.preventDefault();clearTimeout(lp);
@@ -99,8 +120,20 @@ export default function PcRescueScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { activeDevice, devices, selectDevice, connectionStatus } = useDevice();
-  const deviceId = activeDevice?.id ?? null;
-  const connected = Boolean(deviceId && connectionStatus === "connected");
+  const { token } = useAuth();
+  // Somebody else's box comes with its id; my own is the connected device.
+  const { shared, name: sharedName } = useLocalSearchParams<{ shared?: string; name?: string }>();
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+  const guest = useMemo(() => (shared ? new SharedBoxWay(shared, getConvexSiteUrlSync(), () => tokenRef.current,
+    () => quicClient.relayServersSnapshot.map((r) => r.httpUrl)) : null), [shared]);
+  const [guestOpen, setGuestOpen] = useState(false);
+  const deviceId = shared ?? activeDevice?.id ?? null;
+  const connected = guest ? guestOpen : Boolean(deviceId && connectionStatus === "connected");
+  const way = useMemo<BoxWay | null>(() => guest ?? (deviceId ? {
+    request: (path, init, timeoutMs) => quicClient.agentRequest(deviceId, path, init, timeoutMs),
+    frameUrl: () => quicClient.captureFrameUrl(),
+  } : null), [guest, deviceId]);
 
   const [live, setLive] = useState(false);
   const [viewProblem, setViewProblem] = useState<ControlProblem | null>(null);
@@ -120,9 +153,48 @@ export default function PcRescueScreen() {
   const [foreground, setForeground] = useState(AppState.currentState !== "background");
   const sessionRef = useRef<string | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const retryVideo = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [videoOn, setVideoOn] = useState(false);
 
-  const frameUrl = useMemo(() => (connected ? quicClient.captureFrameUrl() : null), [connected, deviceId]);
-  const html = useMemo(() => (frameUrl ? viewerHtml(frameUrl) : null), [frameUrl]);
+  const web = useRef<WebView>(null);
+  const [videoTry, setVideoTry] = useState(0);
+  const [videoOver, setVideoOver] = useState(false); // this month's relayed video is used up
+  const [pageReady, setPageReady] = useState(false);
+  const [powerOpen, setPowerOpen] = useState(false);
+  const [power, setPower] = useState<PowerState | null>(null);
+
+  // Single pictures are big: slower when they travel through our relay.
+  const frameUrl = useMemo(() => (connected && way ? way.frameUrl() : null), [connected, way]);
+  const html = useMemo(() => (frameUrl ? viewerHtml(frameUrl, guest || quicClient.connectionMode === "relay" ? 700 : 120) : null), [frameUrl, guest]);
+
+  useEffect(() => {
+    if (!guest) return;
+    let gone = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const open = async () => {
+      try { await guest.open(); if (!gone) { setViewProblem(null); setGuestOpen(true); } } catch (e) {
+        if (gone) return;
+        const over = e instanceof AccessError && e.code === "NO_ACCESS";
+        setViewProblem(controlProblem(over ? { code: "KVM_ACCESS_ENDED" } : null));
+        if (!over) timer = setTimeout(open, 5000);
+      }
+    };
+    void open();
+    return () => { gone = true; if (timer) clearTimeout(timer); setGuestOpen(false); };
+  }, [guest]);
+
+  // Ask for live video once pictures arrive, and again a minute after it stops.
+  useEffect(() => {
+    if (!pageReady || !live || !foreground || !way) return;
+    let gone = false;
+    void kvmAsk(way, "/kvm/ice", { method: "GET" }, 10000).then((r) => {
+      if (gone) return;
+      setVideoOver(Boolean(r?.limit));
+      web.current?.injectJavaScript(`startVideo(${JSON.stringify(r?.iceServers ?? []).replace(/</g, "\\u003c")});true;`);
+    }).catch(() => {}); // an older box has no live video
+    return () => { gone = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageReady, foreground, way, videoTry, live]);
 
   // The stick stops the start-up key on any other input; keep the screen honest.
   const stopRepeatLabel = useCallback(() => setRepeating(null), []);
@@ -141,7 +213,10 @@ export default function PcRescueScreen() {
   }, []);
 
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (s) => setForeground(s === "active"));
+    const sub = AppState.addEventListener("change", (s) => {
+      setForeground(s === "active");
+      if (s !== "active") web.current?.injectJavaScript("endVideo();true;"); // no video for a phone in a pocket
+    });
     return () => sub.remove();
   }, []);
 
@@ -156,6 +231,9 @@ export default function PcRescueScreen() {
     setHandKey(null);
     setInMenu(false);
     setMake(null);
+    setPageReady(false);
+    setPowerOpen(false);
+    setPower(null);
     stopRepeatLabel();
     if (!deviceId) return;
     let gone = false;
@@ -167,12 +245,12 @@ export default function PcRescueScreen() {
 
   // Start the picture, and restart it whenever it stops.
   useEffect(() => {
-    if (!connected || !deviceId || !foreground || live) return;
+    if (!connected || !way || !foreground || live) return;
     let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const start = async () => {
       try {
-        await kvmPost(deviceId, "/kvm/view", {}, 20000);
+        await kvmPost(way, "/kvm/view", {}, 20000);
         if (!gone) setViewProblem(null);
       } catch (e) {
         if (!gone) setViewProblem(asProblem(e));
@@ -181,12 +259,12 @@ export default function PcRescueScreen() {
     };
     void start();
     return () => { gone = true; if (timer) clearTimeout(timer); };
-  }, [connected, deviceId, foreground, live]);
+  }, [connected, way, foreground, live]);
 
   // Hold control while wanted. Retries through a PC restart, but never against
   // another device that took over.
   useEffect(() => {
-    if (!wantControl || !connected || !deviceId || !foreground) return;
+    if (!wantControl || !connected || !way || !foreground) return;
     let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const step = async () => {
@@ -194,11 +272,11 @@ export default function PcRescueScreen() {
       try {
         const held = sessionRef.current;
         if (held) {
-          await kvmPost(deviceId, "/kvm/session/heartbeat", { sessionId: held });
+          await kvmPost(way, "/kvm/session/heartbeat", { sessionId: held });
         } else {
-          const opened = await kvmPost(deviceId, "/kvm/session/open");
+          const opened = await kvmPost(way, "/kvm/session/open");
           if (gone) {
-            void kvmPost(deviceId, "/kvm/session/close").catch(() => {});
+            void kvmPost(way, "/kvm/session/close").catch(() => {});
             return;
           }
           setSession(String(opened?.sessionId ?? ""));
@@ -220,18 +298,18 @@ export default function PcRescueScreen() {
       if (timer) clearTimeout(timer);
       // Only close a session we still hold; closing another device's would
       // take control away from it.
-      if (sessionRef.current) void kvmPost(deviceId, "/kvm/session/close").catch(() => {});
+      if (sessionRef.current) void kvmPost(way, "/kvm/session/close").catch(() => {});
       setSession(null);
     };
-  }, [wantControl, connected, deviceId, foreground, setSession]);
+  }, [wantControl, connected, way, foreground, setSession]);
 
   // One action at a time, in order: the stick rejects out-of-order input.
   const send = useCallback((action: KvmAction): Promise<boolean> => {
     const run = async () => {
       const held = sessionRef.current;
-      if (!held || !deviceId) return false;
+      if (!held || !way) return false;
       try {
-        await kvmPost(deviceId, "/kvm/action", { ...action, sessionId: held });
+        await kvmPost(way, "/kvm/action", { ...action, sessionId: held });
         return true;
       } catch (e) {
         const p = asProblem(e);
@@ -244,7 +322,7 @@ export default function PcRescueScreen() {
     const result = queue.current.then(run, run);
     queue.current = result;
     return result;
-  }, [deviceId, setSession]);
+  }, [way, setSession]);
 
   const pressKey = useCallback((key: string) => {
     stopRepeatLabel();
@@ -349,13 +427,63 @@ export default function PcRescueScreen() {
     let m: any;
     try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
     if (m?.type === "live") { setLive(Boolean(m.live)); return; }
+    if (m?.type === "offer" && typeof m.sdp === "string" && way) {
+      kvmPost(way, "/kvm/live", { offer: m.sdp }, 15000)
+        .then((r) => web.current?.injectJavaScript(`answerVideo(${JSON.stringify(String(r.answer)).replace(/</g, "\\u003c")});true;`))
+        .catch(() => web.current?.injectJavaScript("endVideo();true;"));
+      return;
+    }
+    if (m?.type === "video") {
+      if (retryVideo.current) clearTimeout(retryVideo.current);
+      retryVideo.current = m.on ? null : setTimeout(() => setVideoTry((n) => n + 1), 60000);
+      setVideoOn(Boolean(m.on));
+      return;
+    }
     if (!sessionRef.current || !["tap", "drag", "wheel"].includes(m?.type)) return;
     const action = pointerAction(m);
     if (action) { stopRepeatLabel(); void send(action); }
-  }, [send, stopRepeatLabel]);
+  }, [send, stopRepeatLabel, way]);
+  useEffect(() => () => { if (retryVideo.current) clearTimeout(retryVideo.current); }, []);
+
+  const loadPower = useCallback(async () => {
+    if (!way) return;
+    try {
+      const p: PowerState = await kvmAsk(way, "/kvm/power", { method: "GET" }, 10000);
+      setPower(p);
+      if (p.problem) setProblem(controlProblem({ error: p.problem }));
+    } catch { /* the picture area already says when the box is gone */ }
+  }, [way]);
+  useEffect(() => {
+    if (!connected || !foreground || (!powerOpen && !power?.doing)) return;
+    void loadPower();
+    const timer = setInterval(() => { void loadPower(); }, 3000);
+    return () => clearInterval(timer);
+  }, [connected, foreground, powerOpen, power?.doing, loadPower]);
+
+  const doPower = useCallback(async (what: PowerDo, sure = false) => {
+    if (!way) return;
+    setProblem(null);
+    try {
+      await kvmPost(way, "/kvm/power", { do: what, sure }, 25000);
+      if (what !== "on") stopRepeatLabel();
+      setPowerOpen(false);
+      if (what === "restart") setPower((p) => (p ? { ...p, doing: "restart" } : p));
+    } catch (e) {
+      const p = asProblem(e);
+      if (p.code !== "KVM_POWER_UNSURE") { setProblem(p); return; }
+      Alert.alert("Is the PC off?", "The box can't see it. If the PC is on, this turns it off.", [
+        { text: "Cancel", style: "cancel" }, { text: "It is off, turn it on", onPress: () => { void doPower("on", true); } },
+      ]);
+    }
+  }, [stopRepeatLabel, way]);
+  const askPower = (what: PowerDo, title: string, warn: string, yes: string) => Alert.alert(title, warn, [
+    { text: "Cancel", style: "cancel" }, { text: yes, style: "destructive", onPress: () => { void doPower(what); } },
+  ]);
 
   const ready = Boolean(sessionId);
-  const notice = problem?.message ?? (!live ? viewProblem?.message : undefined);
+  const notice = problem?.message ?? (!live ? viewProblem?.message : undefined)
+    ?? (power?.doing === "restart" ? "Restarting the PC. This can take two minutes." : undefined)
+    ?? (live && videoOver && !videoOn ? "This month's live video through our servers is used up. The picture updates more slowly." : undefined);
   const key = (label: string, onPress: () => void, on = false, id = label) => (
     <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on, disabled: !ready }}
       disabled={!ready} onPress={onPress}
@@ -394,8 +522,13 @@ export default function PcRescueScreen() {
       <View style={styles.header}>
         <AppBackButton onPress={() => router.back()} />
         <Text style={[styles.title, { color: c.textPrimary }]} numberOfLines={1}>
-          {activeDevice ? activeDevice.alias || activeDevice.name : "My PCs"}
+          {shared ? sharedName || "Shared PC" : activeDevice ? activeDevice.alias || activeDevice.name : "My PCs"}
         </Text>
+        <Pressable accessibilityRole="button" disabled={!connected} accessibilityState={{ expanded: powerOpen, disabled: !connected }}
+          onPress={() => { setProblem(null); setPowerOpen((v) => !v); }}
+          style={[styles.key, { borderColor: c.border, backgroundColor: c.bgCard, opacity: connected ? 1 : 0.45 }]}>
+          <Text style={[styles.keyText, { color: c.textPrimary }]}>Power</Text>
+        </Pressable>
         <Pressable accessibilityRole="button" disabled={!connected}
           onPress={() => { setProblem(null); setWantControl((v) => !v); }}
           style={[styles.control, { backgroundColor: wantControl ? "#b3261e" : "#1f2bd6", opacity: connected ? 1 : 0.45 }]}>
@@ -403,7 +536,21 @@ export default function PcRescueScreen() {
         </Pressable>
       </View>
 
-      {devices.length > 1 ? (
+      {powerOpen ? (
+        <View style={styles.power}>
+          <Text style={[styles.body, { color: c.textPrimary }]}>{!power ? "Checking the PC…" : power.pc === "on" ? "The PC is on." : power.pc === "off" ? "The PC is off or asleep." : "The box can't see whether the PC is on."}</Text>
+          <View style={styles.pick}>
+            {power && power.pc !== "on" ? choice("Turn on", true, () => { void doPower("on"); }) : null}
+            {power?.pc === "on" ? choice("Turn off", false, () => askPower("off", "Turn the PC off?", "Unsaved work on it may be lost.", "Turn off")) : null}
+            {power?.pc === "on" ? choice("Restart", false, () => (power.canRestart
+              ? askPower("restart", "Restart the PC?", "Unsaved work on it may be lost.", "Restart")
+              : setProblem(controlProblem({ code: "KVM_POWER_NO_WAY_ON" })))) : null}
+            {power?.canForce && power.pc !== "off" ? choice("Force off", false, () => askPower("force_off", "Force the PC off?", "Only when it is frozen. Unsaved work is lost.", "Force off")) : null}
+          </View>
+        </View>
+      ) : null}
+
+      {!shared && devices.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.row}>
           {devices.map((d) => (
             <Pressable key={d.id} accessibilityRole="button" onPress={() => { if (d.id !== deviceId) selectDevice(d).catch(() => {}); }}
@@ -416,13 +563,13 @@ export default function PcRescueScreen() {
 
       <View style={styles.screen}>
         {html ? (
-          <WebView key={frameUrl} source={{ html }} originWhitelist={["*"]} style={{ flex: 1, backgroundColor: "#000" }}
+          <WebView ref={web} key={frameUrl} source={{ html }} onLoadEnd={() => setPageReady(true)} allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} originWhitelist={["*"]} style={{ flex: 1, backgroundColor: "#000" }}
             scrollEnabled={false} javaScriptEnabled domStorageEnabled={false} onMessage={onMessage} />
         ) : null}
         {!live ? (
           <View style={styles.overlay} pointerEvents="none">
             {connected ? <ActivityIndicator color="#fff" /> : null}
-            <Text style={styles.overlayText}>{connected ? "Waiting for the PC's picture…" : "Choose a PC's Yaver box to connect."}</Text>
+            <Text style={styles.overlayText}>{connected ? "Waiting for the PC's picture…" : shared ? "Connecting to the box…" : "Choose a PC's Yaver box to connect."}</Text>
           </View>
         ) : null}
       </View>
@@ -535,6 +682,7 @@ const styles = StyleSheet.create({
   controlText: { color: "#fff", fontSize: 16, fontWeight: "700" },
   strip: { flexGrow: 0 },
   row: { gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
+  power: { paddingHorizontal: 12, paddingBottom: 10, gap: 8 },
   screen: { width: "100%", aspectRatio: 16 / 9, maxHeight: "55%", backgroundColor: "#000" },
   overlay: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", gap: 10, padding: 20 },
   overlayText: { color: "#fff", fontSize: 16, textAlign: "center" },

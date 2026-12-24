@@ -1,16 +1,53 @@
 // Home: every PC with a Yaver Box. One PC gets a big card, several get a grid.
 import React, { useCallback, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useColors } from "../src/context/ThemeContext";
+import { useAuth } from "../src/context/AuthContext";
 import { useDevice, type Device } from "../src/context/DeviceContext";
-import { BLUE, BoxPicture, Button, Note, Page } from "../src/components/HomeKit";
+import { getConvexSiteUrlSync } from "../src/lib/backendConfig";
+import { askBoxServer, boxesForMe, type Invitation, type SharedBox } from "../src/lib/boxAccess";
+import { BLUE, BoxPicture, Button, Card, Line, Note, Page, Problem } from "../src/components/HomeKit";
 
 export default function PcsScreen() {
   const c = useColors();
   const router = useRouter();
   const { devices, selectDevice, refreshDevices, isLoadingDevices } = useDevice();
+  const { token } = useAuth();
   const [opening, setOpening] = useState("");
+  const [shared, setShared] = useState<SharedBox[]>([]);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [problem, setProblem] = useState("");
+
+  const loadShared = useCallback(async () => {
+    const mine = await boxesForMe(getConvexSiteUrlSync(), token);
+    setShared(mine.boxes);
+    setInvitations(mine.invitations);
+  }, [token]);
+  // Home never waits for this: own boxes show at once.
+  useFocusEffect(useCallback(() => {
+    void loadShared().catch(() => {});
+    const again = setInterval(() => { void loadShared().catch(() => {}); }, 60_000);
+    return () => clearInterval(again);
+  }, [loadShared]));
+
+  const change = useCallback(async (body: object) => {
+    setProblem("");
+    try { await askBoxServer(getConvexSiteUrlSync(), token, body); await loadShared(); } catch (e) { setProblem((e as Error).message); }
+  }, [loadShared, token]);
+  const answer = (i: Invitation) => Alert.alert(`${i.owner} invites you`, `You can see and control ${i.name}.`, [
+    { text: "Later", style: "cancel" },
+    { text: "Decline", style: "destructive", onPress: () => { void change({ do: "unshare", id: i.id }); } },
+    { text: "Accept", onPress: () => { void change({ do: "accept", id: i.id }); } },
+  ]);
+  const openShared = (b: SharedBox) => {
+    if (b.online) { router.push({ pathname: "/pc-rescue", params: { shared: b.deviceId, name: b.name } }); return; }
+    Alert.alert(`${b.name} is offline`, `Ask ${b.owner} to check the box.`);
+  };
+  const leave = (b: SharedBox) => Alert.alert(b.name, `Shared by ${b.owner}`, [
+    { text: "Close", style: "cancel" },
+    { text: "Stop using this PC", style: "destructive", onPress: () => { void change({ do: "unshare", id: b.shareId }); } },
+  ]);
 
   const open = useCallback(async (d: Device) => {
     if (!d.online) {
@@ -32,9 +69,15 @@ export default function PcsScreen() {
   );
   const top = <View style={{ flexDirection: "row", gap: 8 }}>{round("Me", "Me", () => router.push("/me"))}{round("+", "Add a box", () => router.push("/add-box"))}</View>;
 
-  if (!devices.length) {
+  const waiting = invitations.length ? (
+    <Card>{invitations.map((i) => <Line key={i.id} title={i.name} text={`${i.owner} invites you`} end="Answer ›" onPress={() => answer(i)} />)}</Card>
+  ) : null;
+
+  if (!devices.length && !shared.length) {
     return (
       <Page title="Home" right={top} foot={<Button label="Add a box" onPress={() => router.push("/add-box")} />}>
+        {problem ? <Problem>{problem}</Problem> : null}
+        {waiting}
         <BoxPicture />
         <Text style={{ color: c.textPrimary, fontSize: 22, fontWeight: "700" }}>{isLoadingDevices ? "Looking for your boxes" : "Add your first box"}</Text>
         <Note>Have the box and its power cable ready.</Note>
@@ -42,20 +85,30 @@ export default function PcsScreen() {
       </Page>
     );
   }
-  const one = devices.length === 1;
+  const one = devices.length + shared.length === 1;
+  const tile = (key: string, name: string, online: boolean, below: string, press: () => void, more: () => void) => (
+    <View key={key} style={[s.tile, { width: one ? "100%" : "47.5%", backgroundColor: c.bgCard }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${online ? "open" : "offline"}`} accessibilityState={{ busy: opening === key }} onPress={press}
+        style={[s.screen, { height: one ? 190 : 92, backgroundColor: online ? BLUE : "#55555e" }]}>
+        <Text style={s.state}>{opening === key ? "Opening" : online ? "Open" : "Offline"}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name} settings`} onPress={more} style={s.name}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.textPrimary, fontSize: one ? 22 : 17, fontWeight: "700" }}>{name}</Text>
+          <Text style={{ color: c.textMuted, fontSize: 15 }}>{below}</Text>
+        </View>
+        <Text style={{ color: c.textMuted, fontSize: 24 }}>›</Text>
+      </Pressable>
+    </View>
+  );
   return (
     <Page title="Home" right={top}>
+      {problem ? <Problem>{problem}</Problem> : null}
+      {waiting}
       <View style={s.grid}>
-        {devices.map((d) => (
-          <Pressable key={d.id} accessibilityRole="button" accessibilityState={{ busy: opening === d.id }} onPress={() => { void open(d); }}
-            style={[s.tile, { width: one ? "100%" : "47.5%", backgroundColor: c.bgCard }]}>
-            <View style={[s.screen, { height: one ? 190 : 92, backgroundColor: d.online ? BLUE : "#55555e" }]}>
-              <Text style={s.state}>{opening === d.id ? "Opening" : d.online ? "Open" : "Offline"}</Text>
-            </View>
-            <Text style={{ color: c.textPrimary, fontSize: one ? 22 : 17, fontWeight: "700" }}>{d.alias || d.name}</Text>
-            <Text style={{ color: c.textMuted, fontSize: 15 }}>{d.online ? "Box online" : "Box offline"}</Text>
-          </Pressable>
-        ))}
+        {devices.map((d) => tile(d.id, d.alias || d.name, d.online, d.online ? "Box online" : "Box offline",
+          () => { void open(d); }, () => router.push({ pathname: "/box", params: { id: d.id } })))}
+        {shared.map((b) => tile(b.deviceId, b.name, b.online, `From ${b.owner}`, () => openShared(b), () => leave(b)))}
       </View>
     </Page>
   );
@@ -65,6 +118,7 @@ const s = StyleSheet.create({
   round: { minWidth: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 14 },
   tile: { borderRadius: 20, padding: 12, gap: 3 },
-  screen: { borderRadius: 13, alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  screen: { borderRadius: 13, alignItems: "center", justifyContent: "center", marginBottom: 2 },
+  name: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 4 },
   state: { color: "#fff", fontSize: 16, fontWeight: "600" },
 });

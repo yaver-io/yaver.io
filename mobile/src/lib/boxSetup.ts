@@ -23,6 +23,9 @@ export class BoxError extends Error {
   constructor(readonly code: string, message: string) { super(message); }
 }
 
+/** Where the phone keeps the key that opens a box again. */
+export const boxKeyName = (box: string) => `yaver-box-${box.replace(/[^A-Za-z0-9]/g, "-")}`;
+
 const LOST = "The connection to the box was lost. Stay close to it and try again.";
 
 export function splitFrames(id: number, data: Uint8Array, size: number): Uint8Array[] {

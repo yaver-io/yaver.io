@@ -5,6 +5,7 @@
 #include <USB.h>
 #include <USBHIDKeyboard.h>
 #include <USBHIDMouse.h>
+#include <USBHIDSystemControl.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <WiFiUdp.h>
@@ -46,6 +47,7 @@ static constexpr uint32_t kResumeRepeatMs = 30000;
 
 USBHIDKeyboard Keyboard;
 USBHIDMouse Mouse;
+USBHIDSystemControl PowerKeys;
 
 // USBHIDMouse is relative-only. Remote video controls produce absolute pixel
 // coordinates, so expose a second standards-compliant absolute pointer report
@@ -151,6 +153,7 @@ bool switchedOff = false;
 uint32_t leaseUntil = 0;
 uint32_t lastSequence = 0;
 bool usbMounted = false;
+bool usbAsleep = false;
 bool buttonWasDown = false;
 bool controllerPaired = false;
 String pairedControllerId;
@@ -511,6 +514,7 @@ static void writeStatus() {
 	doc["keyboardLayout"] = "us";
   doc["ip"] = WiFi.localIP().toString();
   doc["usbReady"] = usbMounted;
+  doc["asleep"] = usbAsleep;
   doc["armed"] = inputAllowed();
   doc["trusted"] = boxTrusted && controllerPaired;
   doc["board"] = kBoard;
@@ -667,6 +671,17 @@ static void handleAction() {
     saveRepeat(key);
     repeatNext = millis();
     repeatUntil = millis() + constrain(in["durationMs"] | 15000, 1000, static_cast<int>(kRepeatMaxMs));
+  } else if (kind == "power") {
+    // The "power" key some keyboards have. The PC decides what it does with it:
+    // usually it shuts down, or goes to sleep.
+    const String what = String(in["do"] | "");
+    if (what != "off" && what != "sleep") {
+      errorReply(400, "KVM_ACTION_UNSUPPORTED", "That power key is not supported.", "Use off or sleep.");
+      return;
+    }
+    PowerKeys.press(what == "off" ? SYSTEM_CONTROL_POWER_OFF : SYSTEM_CONTROL_STANDBY);
+    delay(kKeyHoldMs);
+    PowerKeys.release();
   } else if (kind == "move") {
     int dx = constrain(in["dx"] | 0, -127, 127);
     int dy = constrain(in["dy"] | 0, -127, 127);
@@ -863,9 +878,13 @@ static void loadConfig() {
 }
 
 static void usbEvent(void *, esp_event_base_t, int32_t event, void *) {
-  if (event == ARDUINO_USB_STARTED_EVENT || event == ARDUINO_USB_RESUME_EVENT) usbMounted = true;
+  if (event == ARDUINO_USB_STARTED_EVENT || event == ARDUINO_USB_RESUME_EVENT) {
+    usbMounted = true;
+    usbAsleep = false;
+  }
   if (event == ARDUINO_USB_STOPPED_EVENT || event == ARDUINO_USB_SUSPEND_EVENT) {
     usbMounted = false;
+    usbAsleep = event == ARDUINO_USB_SUSPEND_EVENT;
     closeLease();
   }
 }
@@ -1001,6 +1020,7 @@ void setup() {
   Mouse.begin();
   Keyboard.begin();
   Absolute.begin();
+  PowerKeys.begin();
   USB.productName("Yaver Physical KVM");
   USB.manufacturerName("Yaver");
   USB.begin();

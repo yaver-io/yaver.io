@@ -7,14 +7,13 @@ import ProvisionScanner from "../src/components/ProvisionScanner";
 import { useAuth } from "../src/context/AuthContext";
 import { useDevice } from "../src/context/DeviceContext";
 import { connectBox, findBoxes, type FoundBox } from "../src/lib/boxLink";
-import { BoxError, BoxSetup, type BoxWifi } from "../src/lib/boxSetup";
+import { BoxError, BoxSetup, boxKeyName, type BoxWifi } from "../src/lib/boxSetup";
 import { encryptTokenForDevice } from "../src/lib/encryptedPair";
 import { claimProvisionedDevice, type ProvisionClaim } from "../src/lib/provisionClaim";
 import { BLUE, BoxPicture, Button, Card, Field, Line, Note, Page, Problem } from "../src/components/HomeKit";
 
 type Step = "power" | "scan" | "find" | "wifi" | "join" | "owner" | "done";
 const words = (e: unknown) => (e instanceof BoxError ? e.message : "Something went wrong. Try again.");
-const keyName = (box: string) => `yaver-box-${box.replace(/[^A-Za-z0-9]/g, "-")}`;
 const country = () => /[-_]([A-Z]{2})\b/.exec(Intl.DateTimeFormat().resolvedOptions().locale)?.[1];
 
 export default function AddBoxScreen() {
@@ -61,7 +60,7 @@ export default function AddBoxScreen() {
     box.current?.close();
     const link = await connectBox(b.id);
     try {
-      const key = await SecureStore.getItemAsync(keyName(b.name)).catch(() => null);
+      const key = await SecureStore.getItemAsync(boxKeyName(b.name)).catch(() => null);
       box.current = await BoxSetup.open(link, {
         key: label.current?.claimSecret || key || undefined,
         labelKey: label.current?.publicKeyB64Url, labelDeviceId: label.current?.deviceId,
@@ -78,7 +77,7 @@ export default function AddBoxScreen() {
     setStep("owner");
     if (!token) throw new BoxError("SIGNED_OUT", "Sign in again, then add the box.");
     const owner = await b.owner();
-    await SecureStore.setItemAsync(keyName(b.hello.name), owner.setupKey);
+    await SecureStore.setItemAsync(boxKeyName(b.hello.name), owner.setupKey);
     if (owner.way === "claim") {
       // Only this app's own server is used. An address offered by the box is ignored,
       // so a false box nearby can never collect the sign-in.
