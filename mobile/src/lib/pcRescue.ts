@@ -24,9 +24,38 @@ export const KEYS: readonly { key: string; label: string }[] = [
 ];
 
 /** Keys PCs commonly read right after power-on. */
-export const START_KEYS = ["f2", "del", "f12", "f10", "esc"] as const;
+export const START_KEYS = ["f2", "delete", "f12", "f10", "f9", "f8", "f11", "f1", "esc"] as const;
 
-export type KvmAction = Record<string, string | number>;
+export type KvmAction = Record<string, string | number | boolean>;
+
+/** Which key each make reads after power-on: one-time boot menu, and BIOS setup.
+ *  These are the usual keys; single models differ, so the screen always lets
+ *  the user pick another one. */
+export const PC_MAKES: readonly { id: string; label: string; boot: string; bios: string }[] = [
+  { id: "dell", label: "Dell", boot: "f12", bios: "f2" },
+  { id: "hp", label: "HP", boot: "f9", bios: "f10" },
+  { id: "thinkpad", label: "ThinkPad", boot: "f12", bios: "f1" },
+  { id: "lenovo", label: "Lenovo", boot: "f12", bios: "f2" },
+  { id: "nuc", label: "Intel / ASUS NUC", boot: "f10", bios: "f2" },
+  { id: "asus", label: "ASUS laptop", boot: "esc", bios: "f2" },
+  { id: "asus-board", label: "ASUS board", boot: "f8", bios: "delete" },
+  { id: "acer", label: "Acer", boot: "f12", bios: "f2" },
+  { id: "msi", label: "MSI", boot: "f11", bios: "delete" },
+  { id: "gigabyte", label: "Gigabyte", boot: "f12", bios: "delete" },
+  { id: "asrock", label: "ASRock", boot: "f11", bios: "f2" },
+];
+export type StartGoal = "boot" | "bios";
+export const START_MS = 90000;
+
+export const keyLabel = (key: string) => (key === "delete" ? "Del" : key === "esc" ? "Esc" : key.toUpperCase());
+
+/** The one key to press for a make, or null until the user has chosen. */
+export function startKey(goal: StartGoal, makeId: string | null): string | null {
+  return PC_MAKES.find((m) => m.id === makeId)?.[goal] ?? null;
+}
+
+/** Restart from the keyboard while the start key keeps being pressed. */
+export const RESTART_CHORD: KvmAction = { kind: "key", key: "ctrl+alt+delete", keepRepeat: true };
 
 export function chord(key: string, mods: readonly Modifier[]): KvmAction {
   const held = MODIFIERS.filter((m) => mods.includes(m));

@@ -41,7 +41,8 @@ static constexpr size_t kMaxTextBytes = 256;
 // BIOS keyboard polling can miss a press shorter than one poll interval.
 static constexpr uint32_t kKeyHoldMs = 30;
 static constexpr uint32_t kRepeatEveryMs = 150;
-static constexpr uint32_t kRepeatMaxMs = 30000;
+static constexpr uint32_t kRepeatMaxMs = 120000;
+static constexpr uint32_t kResumeRepeatMs = 30000;
 
 USBHIDKeyboard Keyboard;
 USBHIDMouse Mouse;
@@ -217,11 +218,22 @@ static bool constantTimeEqual(const String &a, const String &b) {
 // "Keep pressing F2" while the target restarts. The target drops USB during a
 // restart, which ends the lease, so this deliberately outlives the lease. It is
 // bounded by time and by the local arm window, and any other input cancels it.
+// The target may also cut USB power, which reboots this stick. The key is kept
+// in flash only while the window is open, and is resumed once after such a boot,
+// before Wi-Fi, because the BIOS prompt is gone in seconds.
 static uint8_t repeatKey = 0;
 static uint32_t repeatUntil = 0;
 static uint32_t repeatNext = 0;
 
+static void saveRepeat(uint8_t key) {
+  prefs.begin("yaver-kvm", false);
+  if (key) prefs.putUChar("bootkey", key);
+  else prefs.remove("bootkey");
+  prefs.end();
+}
+
 static void stopRepeat() {
+  if (repeatKey) saveRepeat(0);
   repeatKey = 0;
   repeatUntil = 0;
 }
@@ -557,7 +569,8 @@ static void handleAction() {
   JsonDocument in;
   if (!requireReadyLease(in)) return;
   const String kind = String(in["kind"] | "");
-  stopRepeat();
+  // Ctrl+Alt+Del that restarts the PC must not cancel the key it is meant for.
+  if (!(in["keepRepeat"] | false)) stopRepeat();
   if (kind == "text") {
     const String value = String(in["text"] | "");
     if (value.length() == 0 || value.length() > kMaxTextBytes) {
@@ -584,6 +597,7 @@ static void handleAction() {
       return;
     }
     repeatKey = key;
+    saveRepeat(key);
     repeatNext = millis();
     repeatUntil = millis() + constrain(in["durationMs"] | 15000, 1000, static_cast<int>(kRepeatMaxMs));
   } else if (kind == "move") {
@@ -754,8 +768,18 @@ static void loadConfig() {
 	controllerPaired = prefs.getBool("paired", false);
 	pairedControllerId = prefs.getString("controller", "");
 	boxTrusted = prefs.getBool("trusted", false);
+	const uint8_t resumeKey = prefs.getUChar("bootkey", 0);
 	if (controllerPaired && pairedControllerId.isEmpty()) controllerPaired = false;
   prefs.end();
+  if (resumeKey) {
+    // Single use: a stick moved to another PC tomorrow must not press keys.
+    saveRepeat(0);
+    if (boxTrusted && controllerPaired) {
+      repeatKey = resumeKey;
+      repeatNext = millis();
+      repeatUntil = millis() + kResumeRepeatMs;
+    }
+  }
 }
 
 static void usbEvent(void *, esp_event_base_t, int32_t event, void *) {
@@ -831,7 +855,10 @@ void setup() {
     WiFi.mode(WIFI_STA);
     WiFi.begin(wifiSSID.c_str(), wifiPassword.c_str());
     const uint32_t deadline = millis() + 15000;
-    while (WiFi.status() != WL_CONNECTED && beforeDeadline(deadline)) delay(100);
+    while (WiFi.status() != WL_CONNECTED && beforeDeadline(deadline)) {
+      pollRepeat();
+      delay(20);
+    }
   }
   server.begin();
 }

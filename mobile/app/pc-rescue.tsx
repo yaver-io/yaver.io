@@ -10,18 +10,25 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ActivityIndicator, Alert, AppState, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { useColors } from "../src/context/ThemeContext";
 import { useDevice } from "../src/context/DeviceContext";
 import { quicClient } from "../src/lib/quic";
 import { AppBackButton } from "../src/components/AppBackButton";
 import {
-  KEYS, MODIFIERS, START_KEYS, chord, controlProblem, moveAction, pointerAction, textActions,
-  type ControlProblem, type KvmAction, type Modifier,
+  KEYS, MODIFIERS, PC_MAKES, RESTART_CHORD, START_KEYS, START_MS, chord, controlProblem, keyLabel, moveAction,
+  pointerAction, startKey, textActions,
+  type ControlProblem, type KvmAction, type Modifier, type StartGoal,
 } from "../src/lib/pcRescue";
 
 const HEARTBEAT_MS = 4000; // the stick drops a session after 10 s of silence
 const RETRY_MS = 2500;
+const MENU_KEYS = ["esc", "tab", "space", "f10", "pageup", "pagedown"];
+type Panel = "mouse" | "keys" | "start";
+const PANELS: { id: Panel; label: string }[] = [
+  { id: "mouse", label: "Mouse" }, { id: "keys", label: "Keys" }, { id: "start", label: "Start-up" },
+];
 
 class KvmError extends Error {
   constructor(readonly problem: ControlProblem) { super(problem.message); }
@@ -102,20 +109,31 @@ export default function PcRescueScreen() {
   const [problem, setProblem] = useState<ControlProblem | null>(null);
   const [mods, setMods] = useState<Modifier[]>([]);
   const [text, setText] = useState("");
-  const [repeating, setRepeating] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel>("mouse");
+  const [goal, setGoal] = useState<StartGoal>("boot");
+  const [make, setMake] = useState<string | null>(null);
+  const [byHand, setByHand] = useState(false);
+  const [handKey, setHandKey] = useState<string | null>(null);
+  const [inMenu, setInMenu] = useState(false);
+  const [repeating, setRepeating] = useState<{ key: string; until: number } | null>(null);
+  const [now, setNow] = useState(0);
   const [foreground, setForeground] = useState(AppState.currentState !== "background");
   const sessionRef = useRef<string | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const repeatTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const frameUrl = useMemo(() => (connected ? quicClient.captureFrameUrl() : null), [connected, deviceId]);
   const html = useMemo(() => (frameUrl ? viewerHtml(frameUrl) : null), [frameUrl]);
 
-  const stopRepeatLabel = useCallback(() => {
-    if (repeatTimer.current) clearTimeout(repeatTimer.current);
-    repeatTimer.current = null;
-    setRepeating(null);
-  }, []);
+  // The stick stops the start-up key on any other input; keep the screen honest.
+  const stopRepeatLabel = useCallback(() => setRepeating(null), []);
+  useEffect(() => {
+    if (!repeating) return;
+    const tick = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= repeating.until) setRepeating(null);
+    }, 500);
+    return () => clearInterval(tick);
+  }, [repeating]);
 
   const setSession = useCallback((id: string | null) => {
     sessionRef.current = id;
@@ -134,8 +152,17 @@ export default function PcRescueScreen() {
     setProblem(null);
     setMods([]);
     setText("");
+    setByHand(false);
+    setHandKey(null);
+    setInMenu(false);
+    setMake(null);
     stopRepeatLabel();
-    return stopRepeatLabel;
+    if (!deviceId) return;
+    let gone = false;
+    AsyncStorage.getItem(`pc-rescue-make:${deviceId}`)
+      .then((v) => { if (!gone && v) setMake((m) => m ?? v); })
+      .catch(() => {});
+    return () => { gone = true; };
   }, [deviceId, stopRepeatLabel]);
 
   // Start the picture, and restart it whenever it stops.
@@ -225,12 +252,40 @@ export default function PcRescueScreen() {
     setMods([]);
   }, [mods, send, stopRepeatLabel]);
 
-  const keepPressing = useCallback(async (key: string) => {
-    stopRepeatLabel();
-    if (!(await send({ kind: "key_repeat", key, durationMs: 30000 }))) return;
-    setRepeating(key);
-    repeatTimer.current = setTimeout(() => setRepeating(null), 30000);
-  }, [send, stopRepeatLabel]);
+  const bootKey = byHand ? handKey : startKey(goal, make);
+
+  const chooseMake = useCallback((id: string) => {
+    setMake(id);
+    setByHand(false);
+    if (deviceId) AsyncStorage.setItem(`pc-rescue-make:${deviceId}`, id).catch(() => {});
+  }, [deviceId]);
+
+  const startPressing = useCallback(async () => {
+    if (!bootKey) return;
+    setInMenu(false);
+    if (!(await send({ kind: "key_repeat", key: bootKey, durationMs: START_MS }))) return;
+    setNow(Date.now());
+    setRepeating({ key: bootKey, until: Date.now() + START_MS });
+  }, [bootKey, send]);
+
+  // Any input makes the stick stop; a zero move does nothing on the PC.
+  const stopPressing = useCallback(async (reached: boolean) => {
+    setRepeating(null);
+    setInMenu(reached);
+    // The restart itself often drops the connection for a few seconds.
+    for (let i = 0; i < 20; i++) {
+      if (await send({ kind: "move", dx: 0, dy: 0 })) return;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    setProblem({ code: "KVM_STOP_UNCONFIRMED", message: "I couldn't confirm that the key stopped. It stops by itself within 90 seconds.", retry: true });
+  }, [send]);
+
+  const restartNow = useCallback(() => {
+    Alert.alert("Restart the PC?", "Unsaved work on it will be lost.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Restart", style: "destructive", onPress: () => { void send(RESTART_CHORD); } },
+    ]);
+  }, [send]);
 
   const typeText = useCallback(async () => {
     const { actions, unsupported } = textActions(text);
@@ -309,6 +364,31 @@ export default function PcRescueScreen() {
     </Pressable>
   );
 
+  const choice = (label: string, on: boolean, onPress: () => void) => (
+    <Pressable key={label} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={onPress}
+      style={[styles.key, { borderColor: on ? "#1f2bd6" : c.border, backgroundColor: on ? "#1f2bd6" : c.bgCard }]}>
+      <Text style={[styles.keyText, { color: on ? "#fff" : c.textPrimary }]}>{label}</Text>
+    </Pressable>
+  );
+  const main = (label: string, onPress: () => void, off = !ready) => (
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: off }} disabled={off} onPress={onPress}
+      style={[styles.main, { opacity: off ? 0.45 : 1 }]}>
+      <Text style={styles.mainText}>{label}</Text>
+    </Pressable>
+  );
+  const arrow = (label: string, id: string) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={id} accessibilityState={{ disabled: !ready }} disabled={!ready}
+      onPress={() => { void send(chord(id, [])); }}
+      style={[styles.arrow, { borderColor: c.border, backgroundColor: id === "enter" ? "#1f2bd6" : c.bgCard, opacity: ready ? 1 : 0.45 }]}>
+      <Text style={{ fontSize: id === "enter" ? 18 : 26, fontWeight: "700", color: id === "enter" ? "#fff" : c.textPrimary }}>{label}</Text>
+    </Pressable>
+  );
+  const plain = (label: string, onPress: () => void) => (
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.plain}>
+      <Text style={{ color: c.textPrimary, fontSize: 16, textDecorationLine: "underline" }}>{label}</Text>
+    </Pressable>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       <View style={styles.header}>
@@ -319,7 +399,7 @@ export default function PcRescueScreen() {
         <Pressable accessibilityRole="button" disabled={!connected}
           onPress={() => { setProblem(null); setWantControl((v) => !v); }}
           style={[styles.control, { backgroundColor: wantControl ? "#b3261e" : "#1f2bd6", opacity: connected ? 1 : 0.45 }]}>
-          <Text style={styles.controlText}>{wantControl ? "Stop" : "Control"}</Text>
+          <Text style={styles.controlText}>{wantControl ? "Stop control" : "Control"}</Text>
         </Pressable>
       </View>
 
@@ -349,38 +429,100 @@ export default function PcRescueScreen() {
 
       {notice ? <Text accessibilityLiveRegion="polite" style={[styles.notice, { color: c.textPrimary }]}>{notice}</Text> : null}
 
+      <View style={[styles.tabs, { borderColor: c.border }]} accessibilityRole="tablist">
+        {PANELS.map((p) => (
+          <Pressable key={p.id} accessibilityRole="tab" accessibilityState={{ selected: panel === p.id }} onPress={() => setPanel(p.id)}
+            style={[styles.tab, { borderBottomColor: panel === p.id ? "#1f2bd6" : "transparent" }]}>
+            <Text style={{ fontSize: 16, fontWeight: panel === p.id ? "700" : "500", color: panel === p.id ? c.textPrimary : c.textMuted }}>{p.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}>
-        <View {...(ready ? touchpad.panHandlers : {})} accessibilityLabel="Touchpad"
-          style={[styles.pad, { borderColor: c.border, backgroundColor: c.bgCard, opacity: ready ? 1 : 0.45 }]}>
-          <Text style={{ color: c.textMuted, fontSize: 15 }}>Mouse: slide to move, tap to click</Text>
-        </View>
-        <View style={styles.clicks}>
-          {key("Left click", () => click("left"))}
-          {key("Right click", () => click("right"))}
-        </View>
+        {!wantControl && connected ? (
+          <Text style={[styles.hint, { color: c.textMuted }]}>You're only watching. Tap Control to use this PC.</Text>
+        ) : null}
 
-        <View style={styles.wrap}>
-          {MODIFIERS.map((m) => key(m === "win" ? "Win" : m[0].toUpperCase() + m.slice(1),
-            () => setMods((v) => (v.includes(m) ? v.filter((x) => x !== m) : [...v, m])), mods.includes(m), m))}
-          {KEYS.map((k) => key(k.label, () => pressKey(k.key), false, k.key))}
-          {key("Ctrl+Alt+Del", askCtrlAltDel)}
-        </View>
+        {panel === "mouse" ? (
+          <>
+            <View {...(ready ? touchpad.panHandlers : {})} accessibilityLabel="Touchpad"
+              style={[styles.pad, { borderColor: c.border, backgroundColor: c.bgCard, opacity: ready ? 1 : 0.45 }]}>
+              <Text style={{ color: c.textMuted, fontSize: 16 }}>Slide to move, tap to click</Text>
+            </View>
+            <View style={styles.clicks}>
+              {key("Left click", () => click("left"))}
+              {key("Right click", () => click("right"))}
+            </View>
+          </>
+        ) : null}
 
-        <View style={styles.typeRow}>
-          <TextInput value={text} onChangeText={setText} placeholder="Type or paste, then send" placeholderTextColor={c.textMuted}
-            autoCapitalize="none" autoCorrect={false} spellCheck={false} multiline
-            style={[styles.input, { color: c.textPrimary, borderColor: c.border }]} />
-          {key("Send", () => { void typeText(); })}
-        </View>
+        {panel === "keys" ? (
+          <>
+            <View style={[styles.typeRow, { paddingTop: 12 }]}>
+              <TextInput value={text} onChangeText={setText} placeholder="Type or paste, then send" placeholderTextColor={c.textMuted}
+                autoCapitalize="none" autoCorrect={false} spellCheck={false} multiline
+                style={[styles.input, { color: c.textPrimary, borderColor: c.border }]} />
+              {key("Send", () => { void typeText(); })}
+            </View>
+            <View style={styles.wrap}>
+              {MODIFIERS.map((m) => key(m === "win" ? "Win" : m[0].toUpperCase() + m.slice(1),
+                () => setMods((v) => (v.includes(m) ? v.filter((x) => x !== m) : [...v, m])), mods.includes(m), m))}
+              {KEYS.map((k) => key(k.label, () => pressKey(k.key), false, k.key))}
+              {key("Ctrl+Alt+Del", askCtrlAltDel)}
+            </View>
+          </>
+        ) : null}
 
-        <Text style={[styles.label, { color: c.textPrimary }]}>
-          {repeating ? `Pressing ${repeating.toUpperCase()}. Turn the PC on or restart it now.` : "Enter BIOS: keep pressing for 30 seconds"}
-        </Text>
-        <View style={styles.wrap}>
-          {START_KEYS.map((k) => key(k === "del" || k === "esc" ? k[0].toUpperCase() + k.slice(1) : k.toUpperCase(),
-            () => { void keepPressing(k); }, repeating === k, `start-${k}`))}
-        </View>
+        {panel === "start" ? (repeating ? (
+          <View style={styles.step}>
+            <Text style={[styles.big, { color: c.textPrimary }]}>Pressing {keyLabel(repeating.key)}</Text>
+            <Text style={[styles.body, { color: c.textPrimary }]}>
+              Now turn the PC on, or restart it. {Math.max(0, Math.ceil((repeating.until - now) / 1000))} seconds left.
+            </Text>
+            {main("I see the menu", () => { void stopPressing(true); })}
+            <View style={styles.clicks}>
+              {key("Restart PC", restartNow)}
+              {key("Stop pressing", () => { void stopPressing(false); })}
+            </View>
+            <Text style={[styles.body, { color: c.textMuted }]}>Restart PC sends Ctrl+Alt+Del. In Windows this only opens a screen; use its power button there.</Text>
+          </View>
+        ) : inMenu ? (
+          <View style={styles.step}>
+            <Text style={[styles.big, { color: c.textPrimary }]}>You're in the menu</Text>
+            <Text style={[styles.body, { color: c.textPrimary }]}>Move with the arrows and choose with Enter. In many BIOS screens F10 saves and Esc goes back.</Text>
+            <View style={styles.arrows}>
+              {arrow("↑", "up")}
+              <View style={styles.arrowRow}>{arrow("←", "left")}{arrow("Enter", "enter")}{arrow("→", "right")}</View>
+              {arrow("↓", "down")}
+            </View>
+            <View style={[styles.wrap, { paddingHorizontal: 0, justifyContent: "center" }]}>
+              {KEYS.filter((k) => MENU_KEYS.includes(k.key)).map((k) => key(k.label, () => { void send(chord(k.key, [])); }, false, `menu-${k.key}`))}
+            </View>
+            {plain("Start over", () => setInMenu(false))}
+          </View>
+        ) : (
+          <View style={styles.step}>
+            <Text style={[styles.label, { color: c.textPrimary }]}>What do you want to open?</Text>
+            <View style={styles.pick}>
+              {choice("Boot menu", goal === "boot", () => setGoal("boot"))}
+              {choice("BIOS settings", goal === "bios", () => setGoal("bios"))}
+            </View>
+            <Text style={[styles.label, { color: c.textPrimary }]}>Which PC is it?</Text>
+            <View style={styles.pick}>
+              {PC_MAKES.map((m) => choice(m.label, make === m.id && !byHand, () => chooseMake(m.id)))}
+              {choice("Other", byHand, () => setByHand(true))}
+            </View>
+            {byHand ? (
+              <>
+                <Text style={[styles.label, { color: c.textPrimary }]}>Which key? The PC often shows it for a second at start.</Text>
+                <View style={styles.pick}>{START_KEYS.map((k) => choice(keyLabel(k), handKey === k, () => setHandKey(k)))}</View>
+              </>
+            ) : null}
+            {main(bootKey ? `Start pressing ${keyLabel(bootKey)}` : byHand ? "Choose a key first" : "Choose your PC first", () => { void startPressing(); }, !ready || !bootKey)}
+            {plain("I'm already in a menu", () => setInMenu(true))}
+          </View>
+        )) : null}
       </ScrollView>
     </View>
   );
@@ -404,5 +546,18 @@ const styles = StyleSheet.create({
   clicks: { flexDirection: "row", justifyContent: "center", gap: 8, paddingTop: 8 },
   typeRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12 },
   input: { flex: 1, minHeight: 44, maxHeight: 120, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
-  label: { fontSize: 16, fontWeight: "600", paddingHorizontal: 14, paddingTop: 18 },
+  tabs: { flexDirection: "row", borderBottomWidth: 1, marginTop: 6 },
+  tab: { flex: 1, minHeight: 46, alignItems: "center", justifyContent: "center", borderBottomWidth: 3 },
+  hint: { fontSize: 15, lineHeight: 21, paddingHorizontal: 14, paddingTop: 12 },
+  step: { paddingHorizontal: 14, paddingTop: 14, gap: 10 },
+  pick: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  big: { fontSize: 24, fontWeight: "800" },
+  body: { fontSize: 16, lineHeight: 22 },
+  label: { fontSize: 16, fontWeight: "700", paddingTop: 6 },
+  main: { minHeight: 54, borderRadius: 12, backgroundColor: "#1f2bd6", alignItems: "center", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 10, marginTop: 8 },
+  mainText: { color: "#fff", fontSize: 18, fontWeight: "700", textAlign: "center" },
+  arrows: { alignItems: "center", gap: 8, paddingTop: 4 },
+  arrowRow: { flexDirection: "row", gap: 8 },
+  arrow: { width: 92, minHeight: 62, borderWidth: 1, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  plain: { minHeight: 44, justifyContent: "center", alignSelf: "center" },
 });

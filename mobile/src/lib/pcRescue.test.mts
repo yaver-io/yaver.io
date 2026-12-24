@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { KEYS, START_KEYS, chord, controlProblem, moveAction, pointerAction, textActions } from "./pcRescue.ts";
+import { KEYS, PC_MAKES, RESTART_CHORD, START_KEYS, START_MS, chord, controlProblem, moveAction, pointerAction, startKey, textActions } from "./pcRescue.ts";
 
 test("every key the phone offers exists in the stick firmware", () => {
   const fw = fs.readFileSync(new URL("../../../hardware/yaver-physical-kvm/firmware/src/main.cpp", import.meta.url), "utf8");
@@ -11,6 +11,20 @@ test("every key the phone offers exists in the stick firmware", () => {
     assert.ok(fw.includes(`name == "${key}"`), `firmware has no key "${key}"`);
   }
   assert.ok(fw.includes('kind == "key_repeat"'));
+});
+
+test("start-up keys are ones the stick can press, and survive the restart", () => {
+  const known = new Set(KEYS.map((k) => k.key));
+  for (const m of PC_MAKES) for (const k of [m.boot, m.bios]) {
+    assert.ok(known.has(k), `${m.id}: ${k}`);
+    assert.ok((START_KEYS as readonly string[]).includes(k), `${m.id}: ${k} cannot be chosen by hand`);
+  }
+  assert.equal(startKey("boot", "dell"), "f12");
+  assert.equal(startKey("bios", null), null);
+  const fw = fs.readFileSync(new URL("../../../hardware/yaver-physical-kvm/firmware/src/main.cpp", import.meta.url), "utf8");
+  assert.ok(START_MS <= Number(/kRepeatMaxMs = (\d+)/.exec(fw)?.[1]));
+  assert.equal(RESTART_CHORD.keepRepeat, true);
+  assert.match(fw, /if \(!\(in\["keepRepeat"\] \| false\)\) stopRepeat\(\);/);
 });
 
 test("chords keep modifier order", () => {
