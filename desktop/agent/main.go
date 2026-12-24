@@ -1532,6 +1532,7 @@ func runSignout() {
 		}
 	}
 
+	forgetBoxDirectPhones() // phones that could use this box without the internet
 	cfg.AuthToken = ""
 	// Drop the vault-recovery breadcrumb on explicit sign-out — leaving
 	// it would let any future re-auth on the same machine silently

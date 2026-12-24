@@ -210,6 +210,7 @@ export default function BoxScreen() {
       <Card>
         <Line title="People" text="Give others access to this PC" end={people ? `${people.length || "Only you"}  ›` : "›"} onPress={() => show("people")} />
         <Line title="Turning the PC on" text="Power cable or network" end="›" onPress={openPower} />
+        <Line title="Keep it running" text="Turn it back on, start AI tools" end="›" onPress={() => router.push({ pathname: "/pc-keep", params: { id: box.id } })} />
         <Line title="Internet" text="Home, SIM and the PC's cable" end="›" onPress={openNetwork} />
         <Line title="Box hotspot" text="For places without Wi-Fi" end="›" onPress={openHotspot} />
         <Line title="Name" end={`${title}  ›`} onPress={() => { setName(title); show("name"); }} />

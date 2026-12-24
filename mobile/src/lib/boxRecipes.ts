@@ -52,6 +52,59 @@ export const boxRecipes = {
     ask("/kvm/processes/stop", { method: "POST", body: { pid, ...opts } }, 35000),
 };
 
+// ---------- AI tools on the PC
+
+export type BoxAiTool = { id: string; label: string; desktop: boolean; canSkip: boolean; canRemote: boolean };
+/** One saved way to start a tool. tool "custom" types `custom` as it is. */
+export type BoxAiPreset = {
+  id: string; label: string; tool: string; where: "terminal" | "desktop";
+  /** Never ask for permission before changing files or running commands. */
+  skip?: boolean;
+  /** Can be continued from the tool's own phone app or website. Needs `name`. */
+  remote?: boolean; name?: string; dir?: string; custom?: string;
+};
+export type BoxAi = { tools: BoxAiTool[]; presets: BoxAiPreset[] | null; found?: Record<string, string>; foundAt?: number };
+
+export const boxAi = {
+  get: (ask: BoxAsk): Promise<BoxAi> => ask("/kvm/ai", { method: "GET" }),
+  /** Owner only. Replaces the whole list. */
+  save: (ask: BoxAsk, presets: BoxAiPreset[]) => ask("/kvm/ai", { method: "POST", body: { presets } }),
+  /** Without sure the box only answers what it would type. */
+  start: (ask: BoxAsk, preset: string, sure = false): Promise<{ started: boolean; command: string; noQuestions?: boolean; run?: BoxRun }> =>
+    ask("/kvm/ai/start", { method: "POST", body: { preset, sure } }),
+  /** Opens a terminal on the PC and reads back which tools answer. Up to a minute. */
+  find: (ask: BoxAsk): Promise<{ found: Record<string, string> }> => ask("/kvm/ai/find", { method: "POST", body: {} }, 95000),
+};
+
+/** The id to put in "start after the PC comes on". */
+export const aiStartId = (preset: BoxAiPreset) => `ai:${preset.id}`;
+
+/** A short id from a name: "Claude, remote" -> "claude-remote". */
+export function presetId(label: string, taken: string[] = []): string {
+  const base = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28) || "preset";
+  let id = base;
+  for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+/** What the phone shows before it asks for a yes. Empty = nothing to warn about. */
+export function presetWarning(p: BoxAiPreset): string {
+  if (p.skip) return "This starts the tool without permission questions. It can change and delete files on the PC without asking.";
+  if (p.tool === "custom") return "The box types this command as it is.";
+  return "";
+}
+
+/** One line under a preset's name. */
+export function presetLine(p: BoxAiPreset, tools: BoxAiTool[]): string {
+  if (p.tool === "custom") return p.custom ?? "";
+  const tool = tools.find((t) => t.id === p.tool)?.label ?? p.tool;
+  const parts = [p.where === "desktop" ? `${tool} desktop program` : `${tool} in a terminal`];
+  if (p.remote) parts.push(`remote as ${p.name}`);
+  if (p.skip) parts.push("no permission questions");
+  if (p.dir) parts.push(p.dir);
+  return parts.join(" · ");
+}
+
 /** "Still for 12 min", "Busy for 40 s", or "" when there is no picture. */
 export function activityLabel(s: BoxScreen): string {
   if (!s.picture || !s.activity) return "";

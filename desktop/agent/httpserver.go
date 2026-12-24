@@ -60,6 +60,9 @@ type HTTPServer struct {
 	boxGuestOnce  sync.Once
 	boxGuestState *boxGuests
 
+	boxDirectOnce  sync.Once
+	boxDirectState *boxDirect
+
 	// operatorMode marks this box as part of a Yaver-operated compute fleet.
 	// It disables the paired-token owner fast-path so the operator principal
 	// remains the only owner-equivalent identity. Default false.
@@ -627,6 +630,9 @@ func (s *HTTPServer) Start(ctx context.Context) error {
 	mux.HandleFunc("/kvm/power/setup", s.auth(s.handleBoxPowerSetup))
 	mux.HandleFunc("/kvm/release-all", s.auth(s.handlePhysicalKVMReleaseAll))
 	mux.HandleFunc("/kvm/keepup", s.auth(s.handleBoxKeepUp))
+	mux.HandleFunc("/kvm/ai", s.auth(s.handleBoxAI))
+	mux.HandleFunc("/kvm/ai/start", s.auth(s.handleBoxAIStart))
+	mux.HandleFunc("/kvm/ai/find", s.auth(s.handleBoxAIFind))
 	mux.HandleFunc("/kvm/pc", s.auth(s.handleBoxPC))
 	mux.HandleFunc("/kvm/screen", s.auth(s.handleBoxScreen))
 	mux.HandleFunc("/kvm/recipes", s.auth(s.handleBoxRecipes))
@@ -634,6 +640,12 @@ func (s *HTTPServer) Start(ctx context.Context) error {
 	mux.HandleFunc("/kvm/processes", s.auth(s.handleBoxProcesses))
 	mux.HandleFunc("/kvm/processes/stop", s.auth(s.handleBoxProcessStop))
 	mux.HandleFunc("/kvm/firmware", s.auth(s.handlePhysicalKVMFirmware))
+	// The owner's phone and its box without the internet (box_direct.go).
+	mux.HandleFunc("/box/direct/open", s.rateLimit(s.handleBoxDirectOpen))
+	mux.HandleFunc("/box/direct/phones", s.auth(s.handleBoxDirectPhones))
+	mux.HandleFunc("/box/direct/ping", s.auth(s.handleBoxDirectSession))
+	mux.HandleFunc("/box/direct/close", s.auth(s.handleBoxDirectSession))
+	mux.HandleFunc("/box/network", s.auth(s.handleBoxNetwork))
 	// Apple TV now-playing metadata SSE (delta push to phone / car / glass).
 	mux.HandleFunc("/appletv/nowplaying/stream", s.auth(s.handleAppleTVNowPlayingStream))
 	// Phone-camera-as-source: a signed-in phone pushes its own frames here; the
@@ -2279,6 +2291,14 @@ func (s *HTTPServer) auth(next http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 			jsonError(w, http.StatusUnauthorized, "invalid browser session")
+			return
+		}
+
+		// The owner's phone beside its box, with no internet (box_direct.go).
+		// It proves itself with a key the box recorded, and reaches only the
+		// box's own routes.
+		if cred, fromURL := boxDirectCredential(r); cred != "" {
+			s.boxDirectRequest(cred, fromURL, next, w, r)
 			return
 		}
 

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 type Stop = { id: string; label: string };
 
 /**
- * Wraps the front page bands (<section data-tone="blue|gray" data-label="…">)
+ * Wraps the front page bands (<section data-tone="paper|warm|ink" data-label="…">)
  * and adds the dots on the right. The bands themselves never change: the only
  * thing that follows the scroll is which dot is marked, and the dots' colour,
  * so they stay readable on the band behind them.
@@ -13,7 +13,7 @@ type Stop = { id: string; label: string };
 export default function ToneStage({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [stops, setStops] = useState<Stop[]>([]);
-  const [active, setActive] = useState({ id: "", tone: "blue" });
+  const [active, setActive] = useState({ id: "", tone: "paper" });
 
   useEffect(() => {
     const root = ref.current;
@@ -25,7 +25,7 @@ export default function ToneStage({ children }: { children: ReactNode }) {
         for (const e of entries) {
           if (!e.isIntersecting) continue;
           const s = e.target as HTMLElement;
-          setActive({ id: s.id, tone: s.dataset.tone || "gray" });
+          setActive({ id: s.id, tone: s.dataset.tone || "paper" });
         }
       },
       { rootMargin: "-50% 0px -50% 0px" },

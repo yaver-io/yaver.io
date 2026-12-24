@@ -1,5 +1,7 @@
 // Home: every PC with a Yaver Box. One PC gets a big card, several get a grid.
-import React, { useCallback, useState } from "react";
+// With no internet it shows the boxes this phone remembers, and opens the one
+// the phone can reach directly (for example on the box's own Wi-Fi).
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useColors } from "../src/context/ThemeContext";
@@ -7,13 +9,17 @@ import { useAuth } from "../src/context/AuthContext";
 import { useDevice, type Device } from "../src/context/DeviceContext";
 import { getConvexSiteUrlSync } from "../src/lib/backendConfig";
 import { askBoxServer, boxesForMe, type Invitation, type SharedBox } from "../src/lib/boxAccess";
+import { homeTiles, type KnownBox } from "../src/lib/boxDirect";
+import { boxesNearby, forgetBox, syncBoxes } from "../src/lib/boxDirectPhone";
 import { BLUE, BoxPicture, Button, Card, Line, Note, Page, Problem } from "../src/components/HomeKit";
 
 export default function PcsScreen() {
   const c = useColors();
   const router = useRouter();
   const { devices, selectDevice, refreshDevices, isLoadingDevices } = useDevice();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const [known, setKnown] = useState<KnownBox[]>([]);
+  const [nearby, setNearby] = useState<ReadonlySet<string>>(new Set());
   const [opening, setOpening] = useState("");
   const [shared, setShared] = useState<SharedBox[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -30,6 +36,27 @@ export default function PcsScreen() {
     const again = setInterval(() => { void loadShared().catch(() => {}); }, 60_000);
     return () => clearInterval(again);
   }, [loadShared]));
+
+  // Remembered boxes. A device list that did not come (no internet) changes nothing.
+  useEffect(() => {
+    if (!user?.id) return;
+    let gone = false;
+    void syncBoxes(user.id, devices.length ? devices : null).then((list) => { if (!gone) setKnown(list); }).catch(() => {});
+    return () => { gone = true; };
+  }, [user?.id, devices]);
+  // Which of them answer directly while our server does not see them.
+  useFocusEffect(useCallback(() => {
+    if (!user?.id) return;
+    let gone = false;
+    const look = () => {
+      const away = known.filter((k) => !devices.some((d) => d.id === k.id && d.online));
+      void boxesNearby(user.id, away).then((found) => { if (!gone) setNearby(found); }).catch(() => {});
+    };
+    look();
+    const again = setInterval(look, 20_000);
+    return () => { gone = true; clearInterval(again); };
+  }, [user?.id, known, devices]));
+  const tiles = useMemo(() => homeTiles(devices, known, nearby), [devices, known, nearby]);
 
   const change = useCallback(async (body: object) => {
     setProblem("");
@@ -48,6 +75,13 @@ export default function PcsScreen() {
     { text: "Close", style: "cancel" },
     { text: "Stop using this PC", style: "destructive", onPress: () => { void change({ do: "unshare", id: b.shareId }); } },
   ]);
+
+  const openDirect = (id: string, name: string) => router.push({ pathname: "/pc-rescue", params: { direct: id, name } });
+  const remembered = (id: string, name: string) => Alert.alert(`${name} is offline`,
+    "Check that the box has power. With no internet, join the box's own Wi-Fi in the phone's Wi-Fi settings, then come back.", [
+      { text: "Close", style: "cancel" },
+      { text: "Forget this box", style: "destructive", onPress: () => { if (user?.id) void forgetBox(user.id, id).then(setKnown).catch(() => {}); } },
+    ]);
 
   const open = useCallback(async (d: Device) => {
     if (!d.online) {
@@ -73,7 +107,7 @@ export default function PcsScreen() {
     <Card>{invitations.map((i) => <Line key={i.id} title={i.name} text={`${i.owner} invites you`} end="Answer ›" onPress={() => answer(i)} />)}</Card>
   ) : null;
 
-  if (!devices.length && !shared.length) {
+  if (!tiles.length && !shared.length) {
     return (
       <Page title="Home" right={top} foot={<Button label="Add a box" onPress={() => router.push("/add-box")} />}>
         {problem ? <Problem>{problem}</Problem> : null}
@@ -85,7 +119,7 @@ export default function PcsScreen() {
       </Page>
     );
   }
-  const one = devices.length + shared.length === 1;
+  const one = tiles.length + shared.length === 1;
   const tile = (key: string, name: string, online: boolean, below: string, press: () => void, more: () => void) => (
     <View key={key} style={[s.tile, { width: one ? "100%" : "47.5%", backgroundColor: c.bgCard }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${online ? "open" : "offline"}`} accessibilityState={{ busy: opening === key }} onPress={press}
@@ -106,8 +140,12 @@ export default function PcsScreen() {
       {problem ? <Problem>{problem}</Problem> : null}
       {waiting}
       <View style={s.grid}>
-        {devices.map((d) => tile(d.id, d.alias || d.name, d.online, d.online ? "Box online" : "Box offline",
-          () => { void open(d); }, () => router.push({ pathname: "/box", params: { id: d.id } })))}
+        {tiles.map((t) => {
+          const d = devices.find((x) => x.id === t.id);
+          return tile(t.id, t.name, t.state !== "offline", t.text,
+            () => { if (t.state === "direct") openDirect(t.id, t.name); else if (d) void open(d); else remembered(t.id, t.name); },
+            () => { if (d) router.push({ pathname: "/box", params: { id: d.id } }); else remembered(t.id, t.name); });
+        })}
         {shared.map((b) => tile(b.deviceId, b.name, b.online, `From ${b.owner}`, () => openShared(b), () => leave(b)))}
       </View>
     </Page>

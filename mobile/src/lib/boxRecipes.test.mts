@@ -32,3 +32,24 @@ test("followRun ends with the run", async () => {
   assert.equal(last.state, "done");
   assert.deepEqual(steps, ["running", "running", "done"]);
 });
+
+test("AI presets: id, line, warning, calls", async () => {
+  const { boxAi, presetId, presetLine, presetWarning, aiStartId } = await import("./boxRecipes.ts");
+  assert.equal(presetId("Claude, remote"), "claude-remote");
+  assert.equal(presetId("Claude, remote", ["claude-remote"]), "claude-remote-2");
+  assert.equal(presetId("ÇĞ"), "preset");
+  const tools = [{ id: "claude", label: "Claude", desktop: true, canSkip: true, canRemote: true }];
+  const p = { id: "c", label: "C", tool: "claude", where: "terminal" as const, skip: true, remote: true, name: "pc" };
+  assert.equal(presetLine(p, tools), "Claude in a terminal · remote as pc · no permission questions");
+  assert.match(presetWarning(p), /without permission questions/);
+  assert.equal(presetWarning({ id: "d", label: "D", tool: "claude", where: "desktop" }), "");
+  assert.equal(aiStartId(p), "ai:c");
+  const calls: any[] = [];
+  const ask: BoxAsk = async (path, init) => { calls.push([path, init.method, init.body]); return { started: false, command: "claude" } as any; };
+  await boxAi.start(ask, "c");
+  await boxAi.start(ask, "c", true);
+  await boxAi.save(ask, [p]);
+  assert.deepEqual(calls[0], ["/kvm/ai/start", "POST", { preset: "c", sure: false }]);
+  assert.deepEqual(calls[1][2], { preset: "c", sure: true });
+  assert.deepEqual(calls[2], ["/kvm/ai", "POST", { presets: [p] }]);
+});

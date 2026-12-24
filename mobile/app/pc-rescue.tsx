@@ -18,6 +18,8 @@ import { useAuth } from "../src/context/AuthContext";
 import { useDevice } from "../src/context/DeviceContext";
 import { getConvexSiteUrlSync } from "../src/lib/backendConfig";
 import { AccessError, SharedBoxWay, type BoxWay, type PowerDo, type PowerState } from "../src/lib/boxAccess";
+import type { DirectBoxWay } from "../src/lib/boxDirect";
+import { directWay, enrolPhone } from "../src/lib/boxDirectPhone";
 import { quicClient } from "../src/lib/quic";
 import { AppBackButton } from "../src/components/AppBackButton";
 import {
@@ -136,20 +138,58 @@ export default function PcRescueScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { activeDevice, devices, selectDevice, connectionStatus } = useDevice();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   // Somebody else's box comes with its id; my own is the connected device.
-  const { shared, name: sharedName } = useLocalSearchParams<{ shared?: string; name?: string }>();
+  // "direct" is my own box with no internet, for example on the box's own Wi-Fi.
+  const { shared, direct, name: sharedName } = useLocalSearchParams<{ shared?: string; direct?: string; name?: string }>();
   const tokenRef = useRef(token);
   tokenRef.current = token;
   const guest = useMemo(() => (shared ? new SharedBoxWay(shared, getConvexSiteUrlSync(), () => tokenRef.current,
     () => quicClient.relayServersSnapshot.map((r) => r.httpUrl)) : null), [shared]);
   const [guestOpen, setGuestOpen] = useState(false);
-  const deviceId = shared ?? activeDevice?.id ?? null;
-  const connected = guest ? guestOpen : Boolean(deviceId && connectionStatus === "connected");
-  const way = useMemo<BoxWay | null>(() => guest ?? (deviceId ? {
+  const [directBox, setDirectBox] = useState<DirectBoxWay | null>(null);
+  const [directSessions, setDirectSessions] = useState(0); // each new session has a new picture address
+  const [directProblem, setDirectProblem] = useState("");
+  const deviceId = shared ?? direct ?? activeDevice?.id ?? null;
+  const connected = direct ? directSessions > 0 : guest ? guestOpen : Boolean(deviceId && connectionStatus === "connected");
+  const way = useMemo<BoxWay | null>(() => (direct ? directBox : guest ?? (deviceId ? {
     request: (path, init, timeoutMs) => quicClient.agentRequest(deviceId, path, init, timeoutMs),
     frameUrl: () => quicClient.captureFrameUrl(),
-  } : null), [guest, deviceId]);
+  } : null)), [direct, directBox, guest, deviceId]);
+
+  // My own box with no internet: the phone proves itself with the key the box recorded.
+  useEffect(() => {
+    if (!direct || !user?.id) return;
+    let gone = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let box: DirectBoxWay | null = null;
+    const open = async () => {
+      try {
+        box ??= await directWay(user.id, direct, { onSession: () => { if (!gone) setDirectSessions((n) => n + 1); } });
+        if (!box) throw new Error("This phone has not used this box before. Open the PC once while the phone and the box have internet.");
+        if (gone) return;
+        setDirectBox(box);
+        await box.open();
+        if (!gone) setDirectProblem("");
+      } catch (e) {
+        if (gone) return;
+        setDirectProblem(e instanceof Error && e.message ? e.message : "The box did not answer. Join the box's Wi-Fi, or check its power.");
+        timer = setTimeout(open, 5000);
+      }
+    };
+    void open();
+    return () => { gone = true; if (timer) clearTimeout(timer); box?.close(); setDirectBox(null); setDirectSessions(0); };
+  }, [direct, user?.id]);
+
+  // While the phone reaches my own box the normal way, the box learns this phone,
+  // so the PC still opens later when neither has internet.
+  const enrolled = useRef("");
+  useEffect(() => {
+    if (shared || direct || !connected || !way || !activeDevice || !user?.id || enrolled.current === activeDevice.id) return;
+    enrolled.current = activeDevice.id;
+    void enrolPhone(user.id, way, { id: activeDevice.id, name: activeDevice.alias || activeDevice.name, publicKey: activeDevice.publicKey })
+      .catch(() => { enrolled.current = ""; });
+  }, [shared, direct, connected, way, activeDevice, user?.id]);
 
   const [live, setLive] = useState(false);
   const [viewProblem, setViewProblem] = useState<ControlProblem | null>(null);
@@ -183,8 +223,9 @@ export default function PcRescueScreen() {
   const [power, setPower] = useState<PowerState | null>(null);
 
   // Single pictures are big: slower when they travel through our relay.
-  const frameUrl = useMemo(() => (connected && way ? way.frameUrl() : null), [connected, way]);
-  const html = useMemo(() => (frameUrl ? viewerHtml(frameUrl, guest || quicClient.connectionMode === "relay" ? 700 : 120) : null), [frameUrl, guest]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const frameUrl = useMemo(() => (connected && way ? way.frameUrl() || null : null), [connected, way, directSessions]);
+  const html = useMemo(() => (frameUrl ? viewerHtml(frameUrl, guest || (!direct && quicClient.connectionMode === "relay") ? 700 : 120) : null), [frameUrl, guest, direct]);
 
   useEffect(() => {
     if (!guest) return;
@@ -588,7 +629,7 @@ export default function PcRescueScreen() {
       <View style={styles.header}>
         <AppBackButton onPress={() => router.back()} />
         <Text style={[styles.title, { color: c.textPrimary }]} numberOfLines={1}>
-          {shared ? sharedName || "Shared PC" : activeDevice ? activeDevice.alias || activeDevice.name : "My PCs"}
+          {shared ? sharedName || "Shared PC" : direct ? sharedName || "My PC" : activeDevice ? activeDevice.alias || activeDevice.name : "My PCs"}
         </Text>
         <Pressable accessibilityRole="button" disabled={!connected} accessibilityState={{ expanded: powerOpen, disabled: !connected }}
           onPress={() => { setProblem(null); setPowerOpen((v) => !v); }}
@@ -616,7 +657,13 @@ export default function PcRescueScreen() {
         </View>
       ) : null}
 
-      {!shared && devices.length > 1 ? (
+      {direct ? (
+        <Text accessibilityRole="text" style={{ color: c.textMuted, fontSize: 15, paddingHorizontal: 16, paddingBottom: 8 }}>
+          {connected ? "Connected directly to the box, no internet" : directProblem || "Connecting directly to the box…"}
+        </Text>
+      ) : null}
+
+      {!shared && !direct && devices.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.row}>
           {devices.map((d) => (
             <Pressable key={d.id} accessibilityRole="button" onPress={() => { if (d.id !== deviceId) selectDevice(d).catch(() => {}); }}
@@ -635,7 +682,7 @@ export default function PcRescueScreen() {
         {!live ? (
           <View style={[styles.overlay, viewProblem?.code === "KVM_LOCKED" && { backgroundColor: "#000" }]} pointerEvents="none">
             {connected && viewProblem?.code !== "KVM_LOCKED" ? <ActivityIndicator color="#fff" /> : null}
-            <Text style={styles.overlayText}>{connected && viewProblem?.code === "KVM_LOCKED" ? "Locked at the box" : connected ? "Waiting for the PC's picture…" : shared ? "Connecting to the box…" : "Choose a PC's Yaver box to connect."}</Text>
+            <Text style={styles.overlayText}>{connected && viewProblem?.code === "KVM_LOCKED" ? "Locked at the box" : connected ? "Waiting for the PC's picture…" : shared || direct ? "Connecting to the box…" : "Choose a PC's Yaver box to connect."}</Text>
           </View>
         ) : null}
       </View>

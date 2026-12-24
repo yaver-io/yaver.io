@@ -35,6 +35,8 @@ func runAuthFactoryReset(args []string) {
 		}
 	}
 
+	forgetBoxDirectPhones()
+
 	// Preserve relay reachability + Convex URL so the daemon stays
 	// reachable from the dashboard / mobile app after the reset.
 	// Wiping the entire config used to leave the box stranded:

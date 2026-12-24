@@ -61,10 +61,10 @@ function Points({ items, cols }: { items: { title: string; text: string }[]; col
 export default function Home() {
   return (
     <ToneStage>
-      <section id="top" data-tone="blue" data-label="Yaver Box">
+      <section id="top" data-tone="paper" data-label="Yaver Box">
         <div className="mx-auto flex min-h-[calc(100svh-4rem)] max-w-5xl flex-col justify-center px-6 py-10 text-center sm:py-14">
-          <h1 className="mx-auto max-w-3xl text-[2rem] font-semibold leading-[1.08] tracking-tight sm:text-6xl"><span className="block">Your PC won’t start.</span> <span className="block">Your phone can fix it.</span></h1>
-          <p className="tone-soft mx-auto mt-5 max-w-xl text-lg leading-relaxed">Yaver Box shows your PC’s screen on your phone and works as its keyboard and mouse, before Windows, Linux or macOS has even loaded.</p>
+          <h1 className="mx-auto max-w-3xl text-[2rem] font-semibold leading-[1.08] tracking-tight sm:text-6xl"><span className="block">Your PC stays up.</span> <span className="block">You stay away.</span></h1>
+          <p className="tone-soft mx-auto mt-5 max-w-xl text-lg leading-relaxed">A small box next to your PC. It keeps the PC on, starts your AI tools again, and shows you the real screen on your phone, even before Windows, Linux or macOS has loaded.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Link href="/download" className="tone-btn">Get the app</Link>
             <a href={PLANS} className="tone-btn-line">Build your own box</a>
@@ -74,21 +74,21 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="uses" data-tone="gray" data-label="When it helps" className="scroll-mt-16">
+      <section id="uses" data-tone="warm" data-label="When it helps" className="scroll-mt-16">
         <div className={BAND}>
           <h2 className={H2}>For the moments when nothing else works</h2>
           <Points items={USES} cols="sm:grid-cols-2 md:grid-cols-3" />
         </div>
       </section>
 
-      <section id="always" data-tone="blue" data-label="Without internet or power" className="scroll-mt-16">
+      <section id="always" data-tone="ink" data-label="Without internet or power" className="scroll-mt-16">
         <div className={BAND}>
           <h2 className={H2}>Still there when the internet or the power is not</h2>
           <Points items={ALWAYS} cols="md:grid-cols-3" />
         </div>
       </section>
 
-      <section id="setup" data-tone="gray" data-label="How it works" className="scroll-mt-16">
+      <section id="setup" data-tone="paper" data-label="How it works" className="scroll-mt-16">
         <div className={BAND}>
           <h2 className={H2}>Set up like a smart plug</h2>
           <ol className="mt-12 grid gap-x-12 gap-y-9 md:grid-cols-3">
@@ -104,14 +104,14 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="security" data-tone="blue" data-label="Security" className="scroll-mt-16">
+      <section id="security" data-tone="warm" data-label="Security" className="scroll-mt-16">
         <div className={BAND}>
           <h2 className={H2}>You decide who touches your PC</h2>
           <Points items={SAFE} cols="md:grid-cols-2" />
         </div>
       </section>
 
-      <section id="questions" data-tone="gray" data-label="Questions" className="scroll-mt-16">
+      <section id="questions" data-tone="paper" data-label="Questions" className="scroll-mt-16">
         <div className={`${BAND} !max-w-3xl`}>
           <h2 className={H2}>Questions</h2>
           <div className="tone-faq mt-10">
@@ -125,7 +125,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="get" data-tone="blue" data-label="Get the app">
+      <section id="get" data-tone="ink" data-label="Get the app">
         <div className="flex min-h-[60svh] flex-col items-center justify-center px-6 py-20 text-center">
           <h2 className="max-w-2xl text-balance text-3xl font-semibold tracking-tight sm:text-5xl">Be ready before the next black screen</h2>
           <Link href="/download" className="tone-btn mt-8">Get the app</Link>

@@ -69,13 +69,12 @@ var boxKeep = &boxKeepUp{
 	look: func(ctx context.Context) string { pc, _, _ := boxPower.look(ctx); return pc },
 	turn: func(ctx context.Context) error { return boxPower.do(ctx, "on", false) },
 	busy: func() bool { boxPower.mu.Lock(); defer boxPower.mu.Unlock(); return boxPower.doing != "" },
-	start: func(ctx context.Context, recipe string) error {
-		pc := boxPCSettings.get()
-		steps, typed, err := boxRecipeSteps(recipe, pc)
+	start: func(ctx context.Context, id string) error {
+		steps, typed, label, err := boxStartable(id, boxPCSettings.get())
 		if err != nil {
 			return err
 		}
-		if _, err := boxRecipes.start(recipe, recipe, typed, steps); err != nil {
+		if _, err := boxRecipes.start(id, label, typed, steps); err != nil {
 			return err
 		}
 		if run := boxRecipes.wait(ctx); run.State != "done" {
@@ -104,8 +103,8 @@ func (k *boxKeepUp) config() boxKeepUpConfig {
 
 func (k *boxKeepUp) save(c boxKeepUpConfig) error {
 	for _, id := range c.Start {
-		if _, _, err := boxRecipeSteps(id, boxPCSettings.get()); err != nil || id == "list-programs" {
-			return fmt.Errorf("KVM_RECIPE_UNKNOWN: the box has no recipe %q", id)
+		if _, _, _, err := boxStartable(id, boxPCSettings.get()); err != nil {
+			return err
 		}
 	}
 	if len(c.Start) > 4 {

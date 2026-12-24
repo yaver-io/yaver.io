@@ -53,28 +53,28 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
 
 @layer base {
   :root {
-    /* The gray of a BIOS setup screen, #D3D3D3 (950). Low index = strong text,
-       900 = the lighter gray for cards and every second band. */
-    --surface-50: 23 26 46;
-    --surface-100: 30 33 52;
-    --surface-200: 48 52 68;
-    --surface-300: 60 64 82;
-    --surface-400: 74 78 94;
-    --surface-500: 86 88 98;
-    --surface-600: 150 150 150;
-    --surface-700: 169 169 169;
-    --surface-800: 186 186 186;
-    --surface-850: 224 224 224;
-    --surface-900: 236 236 236;
-    --surface-950: 211 211 211;
+    /* Warm paper. Low index = strong text (ink #1E1C19), 950 = the page
+       (#F6F2EA), 900 = the warmer tone for cards and every second band. */
+    --surface-50: 30 28 25;
+    --surface-100: 42 39 35;
+    --surface-200: 62 58 52;
+    --surface-300: 78 73 66;
+    --surface-400: 94 88 80;
+    --surface-500: 112 105 96;
+    --surface-600: 168 159 146;
+    --surface-700: 201 191 174;
+    --surface-800: 221 213 199;
+    --surface-850: 240 234 224;
+    --surface-900: 233 226 213;
+    --surface-950: 246 242 234;
     --selection-bg: rgba(0, 0, 0, 0.08);
 
     /* Semantic tokens — light. <fg> = solid badge text on solid bg.
        <soft> = pill/banner background. <soft-fg> = text on soft bg. */
-    --brand: 42 63 208;           /* #2A3FD0 */
+    --brand: 184 67 26;           /* #B8431A */
     --brand-fg: 255 255 255;
-    --brand-soft: 230 232 252;    /* #E6E8FC */
-    --brand-soft-fg: 34 51 173;   /* #2233AD */
+    --brand-soft: 248 228 217;    /* #F8E4D9 */
+    --brand-soft-fg: 154 55 21;   /* #9A3715 */
     --success: 22 163 74;         /* #16A34A */
     --success-fg: 255 255 255;
     --success-soft: 220 252 231;  /* #DCFCE7 */
@@ -282,23 +282,27 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
   100% { transform: translateX(400%); }
 }
 
-/* Front page: blue and gray bands, each section in its own colour. Nothing
-   fades or moves while you scroll. Everything inside a band takes its colours
-   from these four values. */
+/* Front page: paper, warm and ink bands, each section in its own colour.
+   Nothing fades or moves while you scroll. Everything inside a band takes its
+   colours from these four values. */
 .tone-stage section[data-tone],
 .tone-dots {
-  --ink: 23 26 46;
-  --paper: 211 211 211;
-  --accent: 42 63 208;
+  --ink: 30 28 25;
+  --paper: 246 242 234;
+  --accent: 184 67 26;
   --accent-ink: 255 255 255;
 }
-.tone-stage section[data-tone="blue"],
-.tone-dots[data-tone="blue"] {
-  --ink: 255 255 255;
-  --paper: 42 63 208;
-  --accent: 211 211 211;
-  --accent-ink: 23 26 46;
+.tone-stage section[data-tone="warm"],
+.tone-dots[data-tone="warm"] { --paper: 233 226 213; }
+.tone-stage section[data-tone="ink"],
+.tone-dots[data-tone="ink"] {
+  --ink: 246 242 234;
+  --paper: 30 28 25;
+  --accent: 246 242 234;
+  --accent-ink: 30 28 25;
 }
+.tone-stage h1,
+.tone-stage h2 { font-family: var(--font-fraunces), Georgia, serif; font-weight: 600; letter-spacing: -0.015em; }
 .tone-stage section[data-tone] { background-color: rgb(var(--paper)); color: rgb(var(--ink)); }
 .tone-soft { opacity: 0.8; }
 .tone-rule { border-color: rgb(var(--ink) / 0.22); }
