@@ -25,7 +25,10 @@ func boxGuestMay(method, path string) bool {
 	switch method + " " + path {
 	case "GET /capture/frame.jpg", "GET /kvm/status", "GET /kvm/ice", "GET /kvm/power",
 		"POST /kvm/view", "POST /kvm/live", "POST /kvm/action", "POST /kvm/power", "POST /kvm/release-all",
-		"POST /kvm/session/open", "POST /kvm/session/heartbeat", "POST /kvm/session/close":
+		"POST /kvm/session/open", "POST /kvm/session/heartbeat", "POST /kvm/session/close",
+		// A guest may already type anything; these only type it for them.
+		"GET /kvm/pc", "GET /kvm/keepup", "GET /kvm/screen", "GET /kvm/recipes", "GET /kvm/run", "POST /kvm/run", "DELETE /kvm/run",
+		"POST /kvm/processes", "POST /kvm/processes/stop":
 		return true
 	}
 	return false

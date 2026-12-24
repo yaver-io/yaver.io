@@ -314,6 +314,7 @@ func (s *HTTPServer) handleBoxPower(w http.ResponseWriter, r *http.Request) {
 			kvmFail(w, http.StatusConflict, err)
 			return
 		}
+		boxKeep.person(req.Do)
 		jsonReply(w, http.StatusOK, map[string]any{"ok": true})
 	default:
 		jsonError(w, http.StatusMethodNotAllowed, "use GET or POST")

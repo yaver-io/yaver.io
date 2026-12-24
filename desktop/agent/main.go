@@ -4202,6 +4202,8 @@ func runServe(args []string) {
 
 	if isYaverBox() {
 		go watchBox(ctx)
+		go boxScreen.follow(ctx)
+		go boxKeep.watch(ctx)
 	}
 
 	// Black box (flightrecorder.go). Deliberately recorded HERE rather than at
