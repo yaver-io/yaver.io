@@ -101,6 +101,7 @@ const PROBLEMS: Record<string, { message: string; retry: boolean }> = {
   KVM_TAKEN_OVER: { message: "Another device controls this PC now.", retry: false },
   KVM_LOCAL_ARM_REQUIRED: { message: "Press the button on the USB stick to allow control for 60 seconds, or hold it for 3 seconds to always allow this box.", retry: true },
   KVM_OFF: { message: "Remote control is switched off. Press the button on the USB stick to switch it on.", retry: true },
+  KVM_LOCKED: { message: "The box is locked. Hold the button on its side for 2 seconds to unlock it.", retry: true },
   KVM_USB_NOT_READY: { message: "Waiting for the PC to see the USB stick. Is the PC starting?", retry: true },
   KVM_LEASE_REQUIRED: { message: "Reconnecting to the PC…", retry: true },
   KVM_NOT_PAIRED: { message: "This box has no USB stick yet. You can still watch the screen.", retry: false },

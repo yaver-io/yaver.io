@@ -112,6 +112,9 @@ func stopCaptureWhenSwitchedOff(every time.Duration) {
 // It never needs the input bridge: a PC's screen stays viewable while the USB
 // stick is missing, unpaired, or locked.
 func startPhysicalKVMCapture(ctx context.Context) error {
+	if boxLocked() {
+		return errBoxLocked
+	}
 	if physicalKVM.switchedOff(ctx) {
 		return errPhysicalKVMOff
 	}

@@ -4200,6 +4200,10 @@ func runServe(args []string) {
 		go relayMgr.healthCheckLoop(ctx)
 	}
 
+	if isYaverBox() {
+		go watchBox(ctx)
+	}
+
 	// Black box (flightrecorder.go). Deliberately recorded HERE rather than at
 	// the top of runServe: this function forks a bootstrap child, and a parent
 	// that recorded `boot` and then exited would leave a boot record with no

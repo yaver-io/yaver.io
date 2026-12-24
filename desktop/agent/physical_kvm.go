@@ -320,6 +320,9 @@ func validatePhysicalKVMURL(raw string) (string, error) {
 }
 
 func (m *physicalKVMManager) request(ctx context.Context, method, path string, payload any, out any) error {
+	if boxLockStops(method, path) {
+		return errBoxLocked
+	}
 	if err := m.load(); err != nil {
 		return err
 	}
@@ -688,6 +691,9 @@ func (m *physicalKVMManager) releaseAll(ctx context.Context) error {
 }
 
 func (m *physicalKVMManager) installFirmware(ctx context.Context, image []byte) (string, error) {
+	if boxLocked() {
+		return "", errBoxLocked
+	}
 	if len(image) < 64<<10 || len(image) > 4<<20 {
 		return "", fmt.Errorf("KVM_FIRMWARE_SIZE_INVALID: OTA image must be between 64 KiB and 4 MiB")
 	}

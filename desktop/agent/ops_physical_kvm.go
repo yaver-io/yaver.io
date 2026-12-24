@@ -111,6 +111,7 @@ func physicalKVMFullStatus(ctx context.Context) (map[string]any, error) {
 		"protocol":     physicalKVMProtocol,
 		"ready":        videoReady && inputReady,
 		"controlReady": videoReady && inputReady && input.Armed,
+		"locked":       boxLocked(),
 		"input":        input,
 		"capture": map[string]any{
 			"state": captureState, "selectedDevice": selected, "devices": devices,

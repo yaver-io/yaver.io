@@ -150,6 +150,9 @@ func (p *boxPowerManager) state(ctx context.Context) boxPowerState {
 
 // allowed applies the stick's own rules before the power is touched.
 func (p *boxPowerManager) allowed(ctx context.Context, do string) (string, error) {
+	if boxLocked() {
+		return "unknown", errBoxLocked
+	}
 	pc, st, err := p.look(ctx)
 	if err != nil {
 		if do != "on" {
@@ -272,6 +275,10 @@ func (p *boxPowerManager) do(ctx context.Context, do string, sure bool) error {
 				// Somebody at the PC may have switched the stick off meanwhile.
 				if p.config().StickOff {
 					finish(errPhysicalKVMOff)
+					return
+				}
+				if boxLocked() {
+					finish(errBoxLocked)
 					return
 				}
 				finish(p.turnOn(context.Background(), c))

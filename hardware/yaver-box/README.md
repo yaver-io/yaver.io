@@ -5,7 +5,9 @@
 **Not tried on a real Raspberry Pi yet.** The tests cover everything except the radio itself.
 
 Install on the box: `apt install python3-nacl python3-dbus network-manager iw`, the `bluezero` Python package,
-copy the script to `/usr/local/lib/yaver/`, enable `yaver-box-setup.service`, and start the agent with `YAVER_BOX=1`.
+copy the scripts to `/usr/local/lib/yaver/`, enable `yaver-box-setup.service`, and start the agent with `YAVER_BOX=1`.
+For the screen and the lock button also: `apt install python3-spidev python3-gpiozero python3-pil fonts-dejavu-core`, switch SPI
+on (`raspi-config`), enable `yaver-box-screen.service`.
 
 ## Protocol
 
@@ -39,4 +41,16 @@ Off by default. `auto` opens it after 90 seconds without any network. `on` keeps
 - Before the box hands out addresses it asks whether a router answers on that port. If one does, the cables are swapped
   and the box stays quiet, so it can never disturb the home network.
 
-Test: `python3 -m unittest test_yaver_box_setup` (needs `pynacl`).
+## Screen and lock button
+
+`yaver_box_screen.py` shows the PC, the way to the internet and whether somebody is connected, on a 2 inch ST7789 screen
+(240x320). Pins (BCM): DIN 10, CLK 11, CS 8, DC 25, RST 27, BL 18. The button goes from GPIO23 to ground.
+
+- Short press: the screen goes on or off. It also lights up by itself when somebody connects.
+- Hold for 2 seconds: the box is locked. Nobody sees or controls the PC from afar, the owner included, and whoever is
+  connected is cut off at once. Hold again to unlock. The lock stays after a power cut.
+- The lock is the file `/var/lib/yaver-box-lock/locked`, written only by this root service. Run the agent as an ordinary
+  user, so it can read the lock but not remove it (`desktop/agent/box_lock.go`).
+- A box without a screen still locks.
+
+Test: `python3 -m unittest` in this folder (needs `pynacl`, and `pillow` for the picture test).
