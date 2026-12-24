@@ -39,6 +39,7 @@ const {
 const { stripAuthFromUrl, applyKnownAuthHeaders } = require("./auth-interceptor");
 const { uninstallPlan, executeUninstallPlan } = require("./desktop-uninstall");
 const { DesktopLog } = require("./desktop-log");
+const { Launcher } = require("./launcher");
 const {
   MAX_TRANSIENT_LOAD_RETRIES,
   rendererLoadRetryDelay,
@@ -1182,8 +1183,18 @@ function rebuildTray() {
     "client-only": "App Store client · connect to a Yaver node",
   }[agentStatus] || "Agent · " + agentStatus;
   const menu = Menu.buildFromTemplate([
-    { label: "Show Yaver", click: showWindow },
-    { label: "SSH · no Yaver sign-in", click: () => { showWindow(); void mainWindow?.loadURL(new URL("/ssh", app.isPackaged ? DASHBOARD_PRODUCTION_URL : DEV_SERVER_URL).href); } },
+    { label: "Show Yaver", click: showLauncher },
+    { type: "separator" },
+    ...launcher.list().filter((program) => program.installed).map((program) => ({
+      label: `Open ${program.name}`,
+      click: async () => {
+        const done = await openProgram(program.id);
+        if (!done.ok) dialog.showErrorBox("Yaver", done.error);
+      },
+    })),
+    { type: "separator" },
+    { label: "My PCs", click: () => { void showWindow(); } },
+    { label: "SSH · no Yaver sign-in", click: async () => { await showWindow(); void mainWindow?.loadURL(new URL("/ssh", app.isPackaged ? DASHBOARD_PRODUCTION_URL : DEV_SERVER_URL).href); } },
     { label: agentLabel, enabled: false },
     {
       label: "Task notifications",
@@ -1235,43 +1246,7 @@ function rebuildTray() {
       click: () => void checkForDesktopUpdate({ manual: true }),
     }]),
     { type: "separator" },
-    {
-      label: "Tasks",
-      click: () => {
-        showWindow();
-        const target = dashboardUrlForTab("chat");
-        if (target) void mainWindow.loadURL(target).catch((error) => showRendererFailure({ kind: "load", code: "exception", description: error?.message || String(error), url: target }));
-      },
-    },
-    {
-      // Doctor / diagnose — the embedded agent serves /diagnose (+ stream,
-      // /agent/doctor, /net/doctor, /mobile/hermes/doctor); the dashboard's
-      // HealthView tab renders them. Deep-link to that tab.
-      label: "Diagnose (doctor)",
-      click: () => {
-        showWindow();
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          const current = mainWindow.webContents.getURL();
-          const sep = current.includes("?") ? "&" : "?";
-          void mainWindow.loadURL(current + sep + "tab=health");
-        }
-      },
-    },
-    {
-      // First-class opencode config — the dashboard's Settings tab renders
-      // OpenCodeSettingsView (provider selection, API-key entry, model
-      // pickers). Deep-link straight to it from the tray so the desktop
-      // app's most-reached dev setting is one click, not a tab hunt.
-      label: "OpenCode settings…",
-      click: () => {
-        showWindow();
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          const current = mainWindow.webContents.getURL();
-          const sep = current.includes("?") ? "&" : "?";
-          void mainWindow.loadURL(current + sep + "tab=settings");
-        }
-      },
-    },
+    { label: "Find a problem", click: () => { void showDashboardTab("health"); } },
     {
       label: "Reload",
       click: () => {
@@ -1293,12 +1268,12 @@ function rebuildTray() {
     { label: "Quit Yaver", click: () => { isQuitting = true; app.quit(); } },
   ]);
   tray.setContextMenu(menu);
-  tray.setToolTip(`Yaver — AI dev machine remote (${agentLabel})`);
+  tray.setToolTip("Yaver");
 }
 
 function createTray() {
   tray = new Tray(trayIcon());
-  tray.on("click", showWindow);
+  tray.on("click", showLauncher);
   rebuildTray();
 }
 
@@ -1339,14 +1314,80 @@ function startEmbeddedAgent() {
   void agentManager.start();
 }
 
-function showWindow() {
+let openingWindow = null;
+
+/** "My PCs": the web dashboard. Resolves when its window exists. */
+async function showWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
-    void createWindow();
-    return;
+    openingWindow = openingWindow || createWindow().finally(() => { openingWindow = null; });
+    await openingWindow;
   }
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.show();
   mainWindow.focus();
 }
+
+async function showDashboardTab(tab) {
+  await showWindow();
+  const target = dashboardUrlForTab(tab);
+  if (!target) return;
+  await mainWindow.loadURL(target).catch((error) => showRendererFailure({ kind: "load", code: "exception", description: error?.message || String(error), url: target }));
+}
+
+// ---------------------------------------------------------------------------
+// Launcher: the first window. A local page, so it opens without internet too.
+// ---------------------------------------------------------------------------
+
+let launcherWindow = null;
+const launcher = new Launcher({
+  home: app.getPath("home"),
+  sandboxed: storeClientOnly,
+  protocolApp: (url) => app.getApplicationNameForProtocol(url),
+  openPath: (file) => shell.openPath(file),
+  openUrl: (url) => shell.openExternal(url),
+  spawn: spawnDetached,
+});
+
+function showLauncher() {
+  if (launcherWindow && !launcherWindow.isDestroyed()) {
+    if (launcherWindow.isMinimized()) launcherWindow.restore();
+    launcherWindow.show();
+    launcherWindow.focus();
+    return;
+  }
+  launcherWindow = new BrowserWindow({
+    width: 420,
+    height: 520,
+    minWidth: 340,
+    minHeight: 420,
+    title: "Yaver",
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, "..", "assets", "icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "launcher-preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  launcherWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  launcherWindow.webContents.on("will-navigate", (event) => event.preventDefault());
+  launcherWindow.on("closed", () => { launcherWindow = null; });
+  void launcherWindow.loadFile(path.join(__dirname, "launcher.html"));
+}
+
+async function openProgram(id) {
+  const done = await launcher.open(id);
+  desktopLog.write(done.ok ? "info" : "warn", "launcher_open", done.ok ? id : `${id}: ${done.error}`);
+  return done;
+}
+
+function fromLauncher(event) {
+  if (!launcherWindow || launcherWindow.isDestroyed() || event.sender !== launcherWindow.webContents) throw new Error("Untrusted launcher caller");
+}
+ipcMain.handle("yaver:launcher-list", (event) => { fromLauncher(event); return launcher.list(); });
+ipcMain.handle("yaver:launcher-open", (event, id) => { fromLauncher(event); return openProgram(id); });
+ipcMain.handle("yaver:launcher-my-pcs", (event) => { fromLauncher(event); return showWindow(); });
 
 function dashboardUrlForTab(tab) {
   if (!mainWindow || mainWindow.isDestroyed()) return null;
@@ -1373,14 +1414,14 @@ function dashboardUrlForTab(tab) {
 // Deep links: yaver://dashboard?tab=chat | runtime | devices | projects | health
 // ---------------------------------------------------------------------------
 
-function handleDeepLink(rawUrl) {
+async function handleDeepLink(rawUrl) {
   try {
     const u = new URL(rawUrl);
     if (u.protocol !== "yaver:") return;
     const target = u.host || "dashboard"; // yaver://dashboard?tab=chat
     if (target !== "dashboard") return;
     const tab = u.searchParams.get("tab");
-    showWindow();
+    await showWindow();
     if (!mainWindow) return;
     // Let the SPA settle, then deep-link via ?tab= (the dashboard already
     // reads ?tab= on load and syncs it on navigation — page.tsx:1218-1221).
@@ -1410,16 +1451,16 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on("second-instance", (_event, argv) => {
-    showWindow();
     const link = argv.find((a) => a.startsWith("yaver://"));
-    if (link) handleDeepLink(link);
+    if (link) void handleDeepLink(link);
+    else showLauncher();
   });
 
   app.setAsDefaultProtocolClient("yaver");
 
   app.on("open-url", (event, url) => {
     event.preventDefault();
-    handleDeepLink(url);
+    void app.whenReady().then(() => handleDeepLink(url));
   });
 
   app.whenReady().then(async () => {
@@ -1437,14 +1478,11 @@ if (!gotLock) {
     createTray();
     reconcileAutomaticUpdates();
     if (!storeClientOnly) startEmbeddedAgent();
-    await createWindow();
+    if (!launchHidden) showLauncher();
 
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        void createWindow();
-      } else {
-        showWindow();
-      }
+      if (BrowserWindow.getAllWindows().some((window) => window.isVisible())) return;
+      showLauncher();
     });
   });
 

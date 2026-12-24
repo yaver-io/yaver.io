@@ -1,4 +1,10 @@
-# Yaver GUI (Electron)
+# Yaver desktop app (Electron)
+
+The first window is the **launcher**: Claude, Codex, Terminal and Claude in Terminal, one press each, on Windows, macOS
+and Linux. It is a local page and works without internet or an account. `src/launcher.js` decides what runs; the window
+only sends one of four names. The same programs are in the tray menu. **My PCs** opens the window described below.
+
+## My PCs
 
 A hardened desktop shell around **Yaver Studio**. It signs in through the web
 app, then opens the configuration-first Studio: runner PC, project, runner and

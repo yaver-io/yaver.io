@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>Yaver</title>
+<style>
+:root { color-scheme: light dark; --page: #ffffff; --text: #14141a; --soft: #5c5c68; --line: #d9d9e0; --blue: #1f2bd6; --bad: #b3261e; }
+@media (prefers-color-scheme: dark) { :root { --page: #101014; --text: #f3f3f6; --soft: #a9a9b3; --line: #33333c; --blue: #4450f0; --bad: #ff8a80; } }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: var(--page); color: var(--text); font: 17px/1.4 system-ui, sans-serif; user-select: none; }
+h1 { margin: 0 0 16px; font-size: 24px; }
+button { width: 100%; min-height: 60px; margin: 0 0 10px; padding: 10px 18px; border-radius: 12px; border: 0; background: var(--blue); color: #fff; font: inherit; font-size: 19px; font-weight: 600; text-align: left; cursor: pointer; }
+button:hover { filter: brightness(1.12); }
+button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+button:disabled { background: none; border: 1px solid var(--line); color: var(--soft); font-weight: 400; cursor: default; filter: none; }
+button small { display: block; font-size: 15px; font-weight: 400; }
+#pcs { background: none; border: 1px solid var(--line); color: var(--text); font-size: 17px; font-weight: 400; margin-top: 14px; }
+#note { min-height: 24px; margin: 6px 0 0; font-size: 16px; color: var(--soft); }
+#note.bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<h1>Open on this PC</h1>
+<main id="programs"></main>
+<button id="pcs">My PCs</button>
+<p id="note" role="status"></p>
+<script src="launcher-page.js"></script>
+</body>
+</html>
