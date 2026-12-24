@@ -1,6 +1,7 @@
 import Link from "next/link";
 
-const GITHUB = "https://github.com/yaver-io/yaver.io";
+// The plans are on the pivot branch until it is merged to main.
+const PLANS = "https://github.com/yaver-io/yaver.io/tree/kvm-pivot/hardware/yaver-box";
 
 /** The box, the PC's screen and the phone. Drawn, because there is no product photo yet. */
 function Scene() {
@@ -24,7 +25,10 @@ function Scene() {
       <path d="M560 250c60 0 40 76 96 76" fill="none" stroke="#0b0d2e" strokeWidth="7" />
       <rect x="630" y="272" width="150" height="70" rx="20" fill="#9a9dab" />
       <rect x="630" y="264" width="150" height="70" rx="20" fill="url(#case)" />
-      <g fill="#1f2bd6" transform="translate(691 281) scale(.25)"><circle cx="25" cy="25" r="25" /><path d="M121 3H78L44 82V141H77V82Z" /></g>
+      <rect x="667" y="273" width="76" height="50" rx="6" fill="#0b0d2e" />
+      <rect x="667" y="273" width="76" height="14" rx="6" fill="#1f2bd6" />
+      <rect x="674" y="294" width="34" height="5" fill="#7dffb0" /><rect x="674" y="305" width="52" height="5" fill="#fff" />
+      <rect x="780" y="286" width="5" height="26" rx="2.5" fill="#0b0d2e" />
       <rect x="812" y="102" width="122" height="246" rx="22" fill="#0b0d2e" />
       <rect x="818" y="108" width="110" height="234" rx="17" fill="#fff" />
       <rect x="818" y="140" width="110" height="66" fill="#e6e8fc" />
@@ -49,6 +53,12 @@ const USES = [
   { title: "Someone else needs it", text: "Give one person access to one PC by e-mail. Take it back at any time." },
 ];
 
+const ALWAYS = [
+  { title: "The internet is gone", text: "The box changes to its own SIM card by itself. The PC can use that connection too, through the second network port of the box." },
+  { title: "The power is gone", text: "A battery between the wall socket and the PC keeps both running. Our goal is 24 hours for a mini PC." },
+  { title: "You are far away", text: "See what is still running on the PC, open a terminal or any other program, and type." },
+];
+
 const STEPS = [
   { title: "Plug in the box", text: "The app finds it by Bluetooth and asks for your Wi-Fi password." },
   { title: "Connect the PC", text: "HDMI cable into the PC’s screen output, USB stick into any USB port." },
@@ -57,7 +67,7 @@ const STEPS = [
 
 const SAFE = [
   { title: "Someone must be there once", text: "Nobody can control the PC until a person has pressed the button on the stick." },
-  { title: "One button turns it off", text: "Press the button on the stick: the keyboard, mouse and picture stop until someone presses it again." },
+  { title: "Lock it like a phone", text: "Hold the button on the box for two seconds. Nobody can see or control the PC until someone unlocks it at the box." },
   { title: "Nothing open to the internet", text: "The box only calls out. No public address, no open port, no router setting." },
   { title: "Code anyone can check", text: "The app, the box and the stick software are public." },
 ];
@@ -68,7 +78,9 @@ const FAQ = [
   { q: "Can it switch on a PC that is off?", a: "Yes, in one of two ways: a small cable from the box to the PC’s power button, or Wake on LAN if the PC supports it. Turning it off and restarting work without either." },
   { q: "Does it work with a Mac?", a: "Yes, any computer with a screen output and a USB port. A Mac opens its start-up options by holding the power button, so that needs a hand at the Mac." },
   { q: "Is there a monthly fee?", a: "No monthly fee is planned. Video goes straight from the box to your phone, free and without a limit. When a network blocks that, it goes through our servers: 10 GB a month for 10 years is planned with every box, with extra packs for those who need more." },
-  { q: "Does it use AI?", a: "No. You see the screen and you press the keys." },
+  { q: "What is in the set?", a: "One set is planned: the box with its screen and SIM slot, the USB stick, the battery unit and the cables." },
+  { q: "Do I need a SIM card?", a: "No. It is a backup for when your internet fails. You choose the card and its data plan." },
+  { q: "Does it use AI?", a: "No. You see the screen and you press the keys. What you run on your PC is up to you." },
   { q: "Can I buy one?", a: "Not yet. The box is in development. The plans are public if you want to build one." },
 ];
 
@@ -81,7 +93,7 @@ export default function Home() {
           <p className="mx-auto mt-5 max-w-2xl text-lg leading-relaxed">Yaver Box shows your PC’s screen on your phone and works as its keyboard and mouse, before Windows, Linux or macOS has even loaded.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Link href="/download" className="rounded-full bg-white px-7 py-3.5 text-base font-semibold text-[#1f2bd6] hover:bg-[#e6e8fc] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white">Get the app</Link>
-            <a href={GITHUB} className="rounded-full border-2 border-white px-7 py-3 text-base font-semibold hover:bg-[#1822b0] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white">Build your own box</a>
+            <a href={PLANS} className="rounded-full border-2 border-white px-7 py-3 text-base font-semibold hover:bg-[#1822b0] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white">Build your own box</a>
           </div>
           <p className="mt-4 text-base">The box is in development and not on sale yet.</p>
           <div className="mt-8"><Scene /></div>
@@ -92,6 +104,15 @@ export default function Home() {
         <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">For the moments when nothing else works</h2>
         <div className="mt-10 grid gap-10 sm:grid-cols-2 md:grid-cols-3">
           {USES.map((u) => <div key={u.title}><h3 className="text-xl font-semibold">{u.title}</h3><p className="mt-2 text-lg leading-relaxed text-surface-300">{u.text}</p></div>)}
+        </div>
+      </section>
+
+      <section id="always" className="bg-[#0f1678] text-white">
+        <div className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
+          <h2 className="max-w-3xl text-balance text-3xl font-bold tracking-tight sm:text-4xl">Still there when the internet or the power is not</h2>
+          <div className="mt-10 grid gap-10 md:grid-cols-3">
+            {ALWAYS.map((a) => <div key={a.title}><h3 className="text-xl font-semibold">{a.title}</h3><p className="mt-2 text-lg leading-relaxed">{a.text}</p></div>)}
+          </div>
         </div>
       </section>
 

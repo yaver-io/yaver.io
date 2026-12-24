@@ -7,6 +7,8 @@ A Yaver Box sits beside the PC. It reads the PC's screen over HDMI, and a small
 USB stick works as the PC's keyboard and mouse. Nothing is installed on the PC.
 Yaver uses no AI.
 
+- If the internet fails, the box changes to its own SIM card. A battery unit that
+  keeps a mini PC and the box running for 24 hours is the goal.
 - The box is in development and cannot be bought yet.
 - Source code and build plans: https://github.com/yaver-io/yaver.io
 - Box and stick: `hardware/yaver-box` and `hardware/yaver-physical-kvm`
@@ -16,7 +18,9 @@ Yaver uses no AI.
 ## Control and safety
 
 - A person at the PC must press the stick's button before anyone can control it.
-- Pressing the button while control is allowed stops the keyboard, the mouse and
+- Holding the button on the box for two seconds locks it: nobody sees or controls
+  the PC until somebody unlocks it at the box.
+- Pressing the button on the stick while control is allowed stops the keyboard, the mouse and
   the picture until somebody presses it again.
 - The box needs no public address and no open router port.
 
