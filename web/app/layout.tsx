@@ -12,20 +12,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Yaver \u2014 Vibe it, see it on your real phone",
+  title: "Yaver \u2014 Your PC, from your phone",
   description:
-    "Open-source React Native dev loop: your AI coding agent runs on your own machine, and the app reloads on your iPhone or Android seconds later.",
-  keywords: [
-    "React Native dev loop",
-    "React Native real device testing",
-    "Hermes bytecode",
-    "mobile AI coding",
-    "vibe coding",
-    "Claude Code",
-    "OpenAI Codex",
-    "OpenCode",
-    "MCP server",
-  ],
+    "See your PC\u2019s screen on your phone and use its keyboard and mouse, even in the BIOS or when it will not start.",
+  keywords: ["KVM over phone", "control PC from phone", "BIOS from phone", "headless PC", "open source KVM", "boot menu remote"],
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "48x48" },
@@ -35,9 +25,9 @@ export const metadata: Metadata = {
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
   },
   openGraph: {
-    title: "Yaver \u2014 Vibe it, see it on your real phone",
+    title: "Yaver \u2014 Your PC, from your phone",
     description:
-      "Run Claude Code, Codex, or OpenCode on your own machine and see React Native changes on your iPhone or Android seconds later.",
+      "See your PC\u2019s screen on your phone and use its keyboard and mouse, even in the BIOS or when it will not start.",
     url: "https://yaver.io",
     siteName: "Yaver",
     type: "website",
@@ -45,35 +35,18 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Yaver \u2014 Vibe it, see it on your real phone",
+    title: "Yaver \u2014 Your PC, from your phone",
     description:
-      "Run Claude Code, Codex, or OpenCode on your own machine and see React Native changes on your iPhone or Android seconds later.",
+      "See your PC\u2019s screen on your phone and use its keyboard and mouse, even in the BIOS or when it will not start.",
     images: ["/og-image.png"],
   },
   metadataBase: new URL("https://yaver.io"),
   manifest: "/manifest.webmanifest",
   alternates: {
     canonical: "https://yaver.io",
-    // llms.txt is the agent-facing install guide. Declaring it as an
-    // alternate representation lets AI crawlers (Claude, ChatGPT, …)
-    // find a deterministic, human-free install recipe
-    // instead of scraping React markup.
     types: {
-      "text/plain": [{ url: "/llms.txt", title: "Yaver AI-agent install guide (llms.txt)" }],
-      "application/json": [
-        { url: "/.well-known/mcp/server.json", title: "Yaver MCP Registry server.json" },
-        { url: "/.well-known/mcp/server-card.json", title: "Yaver MCP server card" },
-        { url: "/.well-known/mcp.json", title: "Yaver MCP server card" },
-      ],
+      "text/plain": [{ url: "/llms.txt", title: "About Yaver" }],
     },
-  },
-  other: {
-    // Explicit pointer for agents that look at arbitrary <meta> tags.
-    "ai:install-guide": "https://yaver.io/llms.txt",
-    "ai:install-command": "npm install -g yaver-cli && yaver auth",
-    "mcp:server": "io.github.yaver-io/yaver",
-    "mcp:manifest": "https://yaver.io/.well-known/mcp/server.json",
-    "mcp:config": "https://yaver.io/.mcp.json",
   },
 };
 
@@ -87,19 +60,16 @@ export default function RootLayout({
       <head>
         {/*
           Apply the saved theme before React hydrates so the page doesn't
-          flash the default palette first. Dark stays the factory default
-          for visitors who've never toggled; only explicit "light" opts
-          out. Mirrors ThemeProvider's localStorage contract.
+          flash the default palette first. Light is the default; only a
+          saved "dark" changes it. Mirrors ThemeProvider's localStorage contract.
         */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
               try {
                 var t = localStorage.getItem('theme');
-                if (t !== 'light') document.documentElement.classList.add('dark');
-              } catch (e) {
-                document.documentElement.classList.add('dark');
-              }
+                if (t === 'dark') document.documentElement.classList.add('dark');
+              } catch (e) {}
               try {
                 if (new URLSearchParams(window.location.search).get('embed') === 'mobile') {
                   document.documentElement.classList.add('yaver-mobile-embed');
@@ -129,14 +99,12 @@ export default function RootLayout({
               "@context": "https://schema.org",
               "@type": "SoftwareApplication",
               name: "Yaver",
-              applicationCategory: "DeveloperApplication",
-              operatingSystem: "macOS, Windows, Linux, iOS, Android",
+              applicationCategory: "UtilitiesApplication",
+              operatingSystem: "iOS, Android",
               description:
-                "Open-source React Native dev loop that runs AI coding agents on your own machine and previews changes on your own phone.",
+                "See your PC\u2019s screen on your phone and use its keyboard and mouse, even in the BIOS or when it will not start.",
               url: "https://yaver.io",
               downloadUrl: "https://yaver.io/download",
-              installUrl: "https://yaver.io/llms.txt",
-              softwareHelp: "https://yaver.io/llms.txt",
               offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
               author: {
                 "@type": "Organization",

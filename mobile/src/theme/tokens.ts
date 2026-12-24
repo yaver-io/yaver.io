@@ -107,7 +107,7 @@ export const lightCardShadow = {
 } as const;
 
 export const lightBrandShadow = {
-  shadowColor: "#6E56F6",
+  shadowColor: "#1F2BD6",
   shadowOffset: { width: 0, height: 4 },
   shadowOpacity: 0.32,
   shadowRadius: 16,
@@ -127,9 +127,9 @@ export const lightTokens = {
   // surfaces; keep the text itself readable (>= 4.5:1 here and on white).
   textTertiary: "#6F6F7C",
   textDisabled: "#C7C7D1",
-  brandPrimary: "#6E56F6",
-  brandPrimarySoft: "rgba(110, 86, 246, 0.12)",
-  brandPrimaryHover: "#5B45E0",
+  brandPrimary: "#1F2BD6",
+  brandPrimarySoft: "rgba(31, 43, 214, 0.10)",
+  brandPrimaryHover: "#1822B0",
   statusSuccess: "#15803D",
   statusSuccessSoft: "rgba(22, 163, 74, 0.12)",
   statusInfo: "#2563EB",
@@ -167,9 +167,9 @@ export const darkTokens = {
   textSecondary: "#A8A8B0",
   textTertiary: "#6E6E76",
   textDisabled: "#3F3F46",
-  brandPrimary: "#7C66FF",
-  brandPrimarySoft: "rgba(124, 102, 255, 0.16)",
-  brandPrimaryHover: "#9080FF",
+  brandPrimary: "#7C86FF",
+  brandPrimarySoft: "rgba(124, 134, 255, 0.18)",
+  brandPrimaryHover: "#9AA2FF",
   statusSuccess: "#22C55E",
   statusSuccessSoft: "rgba(34, 197, 94, 0.14)",
   statusInfo: "#3B82F6",

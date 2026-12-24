@@ -3,25 +3,21 @@
 import { usePathname } from "next/navigation";
 import { isAppSurfacePath } from "@/lib/app-surface";
 
+const LINKS = [
+  ["Download", "/download"], ["GitHub", "https://github.com/yaver-io/yaver.io"], ["Support", "https://github.com/yaver-io/yaver.io/issues"],
+  ["Privacy", "/privacy"], ["Terms", "/terms"], ["About", "/about"],
+];
+
 export default function Footer() {
-  const pathname = usePathname();
-  // Sign-in → app only: no marketing chrome on the auth flow or app surfaces
-  // (mirrors Header). The dashboard additionally hides this via CSS.
-  if (isAppSurfacePath(pathname ?? "/")) return null;
+  // No website footer on sign-in and account pages (mirrors Header).
+  if (isAppSurfacePath(usePathname() ?? "/")) return null;
   return (
-    <footer className="border-t border-surface-800 bg-surface-950">
-      <div className="mx-auto max-w-6xl px-6 py-6">
-        <p className="text-center text-xs text-surface-600">
-          &copy; {new Date().getFullYear()}{" "}
-          <a href="https://simkab.com" target="_blank" rel="noopener noreferrer" className="hover:text-surface-400">SIMKAB ELEKTRIK</a>.
-          All rights reserved.
-          {" "}&middot;{" "}
-          <a href="/remote-ai-coding-agent" className="hover:text-surface-400">Remote AI coding</a>
-          {" "}&middot;{" "}
-          <a href="/about" className="hover:text-surface-400">About</a>
-          {" "}&middot;{" "}
-          <a href="mailto:kivanc.cakmak@simkab.com" className="hover:text-surface-400">kivanc.cakmak@simkab.com</a>
-        </p>
+    <footer className="border-t border-surface-800 bg-surface-900">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-5 py-8 text-base text-surface-300">
+        <span>&copy; {new Date().getFullYear()} SIMKAB ELEKTRIK</span>
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-6">
+          {LINKS.map(([label, href]) => <a key={href} href={href} className="py-2 hover:text-surface-50">{label}</a>)}
+        </nav>
       </div>
     </footer>
   );

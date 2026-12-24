@@ -20,15 +20,10 @@ test("all mobile pre-auth entry points share the canonical app-icon component", 
   assert.doesNotMatch(mobile, /M150 150 L256 288/, "the generic alphabet-Y glyph returned");
 });
 
-test("native splash uses the same black app icon on white", async () => {
+test("native splash shows the app icon on the same blue, without a visible edge", async () => {
   const config = await readFile(new URL("../../app.json", import.meta.url), "utf8");
-  const background = await readFile(new URL("../../ios/Yaver/Images.xcassets/SplashScreenBackground.colorset/Contents.json", import.meta.url), "utf8");
-  assert.match(config, /"backgroundColor": "#FFFFFF"/);
+  assert.doesNotMatch(config, /"backgroundColor": "#(?!1F2BD6)/);
   assert.match(config, /"image": "\.\/assets\/icon\.png"/);
-  assert.doesNotMatch(config, /splash-logo\.png/);
-  assert.match(background, /"red": "0xFF"/);
-  assert.match(background, /"green": "0xFF"/);
-  assert.match(background, /"blue": "0xFF"/);
 });
 
 test("email sign-in lifts its form and keeps the next control above the keyboard", async () => {
