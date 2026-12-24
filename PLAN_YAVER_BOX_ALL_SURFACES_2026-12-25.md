@@ -132,6 +132,12 @@ Audit of the current state: `AUDIT_BOX_PIVOT_ALL_SURFACES_2026-12-25.md`.
      - Unattended install: Ubuntu autoinstall file inside the image, which also puts the Yaver
        agent back on the PC. Measure read speed on the first test (expected 20 to 30 MB/s).
    - First test target: the office PC that stopped at the `(initramfs)` prompt.
+10. **The box as tools for any AI client (owner 25.12):** the owner talks to his own AI tool
+    ("my PC does not start, fix it", "open this program") and the tool works through the box.
+    The agent already has an MCP server (`mcp_tools.go`); add the box to it: see screen, read
+    text on screen, type, mouse, power, list and stop programs, start a tool, rescue drive.
+    Not tied to one AI vendor. Same rules as the app: owner only, and typing without questions,
+    power off and anything that erases a disk wait for a yes in the app.
 
 ### Phase 2: phone app (iOS + Android), the main surface
 
