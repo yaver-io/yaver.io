@@ -21,7 +21,7 @@ import "../src/lib/polyfills";
 import { installRuntimeDebugHandlers } from "../src/lib/runtimeDebug";
 installRuntimeDebugHandlers();
 
-import { router as navigationRouter, Stack, useRouter } from "expo-router";
+import { router as navigationRouter, Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import * as ScreenOrientation from "expo-screen-orientation";
@@ -33,19 +33,14 @@ import { DeviceProvider } from "../src/context/DeviceContext";
 import { CloudStudioProvider } from "../src/context/CloudStudioContext";
 import { ThemeProvider, useTheme } from "../src/context/ThemeContext";
 import { getUserSettings } from "../src/lib/auth";
-import { FeedbackOverlay } from "../src/components/FeedbackOverlay";
-import { ShareComposeModal } from "../src/components/ShareComposeModal";
-import { RunningTasksPill } from "../src/components/RunningTasksPill";
-import { WatchBridgeHost } from "../src/components/WatchBridgeHost";
-import { RuntimeTurnAnnouncerHost } from "../src/components/RuntimeTurnAnnouncerHost";
 import YaverSplash from "../src/components/YaverSplash";
 import { AuthPushHost } from "../src/components/AuthPushHost";
 import { PairLinkHandler } from "../src/lib/pairLinkHandler";
 import { PendingDeviceApprovalHost } from "../src/lib/pendingDeviceApproval";
-import { ShareIntentReceiver } from "../src/lib/shareReceiver";
 import { registerNativeScreenRecorder } from "../src/lib/screenRecorder";
 import { startFeedbackShakeBridge } from "../src/lib/feedbackTrigger";
 import { useAuth } from "../src/context/AuthContext";
+import { routeFor } from "../src/lib/appRoutes";
 import { recoverInterruptedRemotelessTasks } from "../src/lib/remotelessTaskLifecycle";
 import { markCachedRemotelessTasksForReview } from "../src/lib/storage";
 import { DogfoodOverlayProvider } from "../src/context/DogfoodOverlayContext";
@@ -63,7 +58,7 @@ class ErrorBoundary extends React.Component<
   private recover = (destination: "back" | "more") => {
     try {
       if (destination === "back" && navigationRouter.canGoBack()) navigationRouter.back();
-      else navigationRouter.replace("/(tabs)/more" as any);
+      else navigationRouter.replace("/pcs");
     } finally {
       this.setState({ error: null, detailsOpen: false });
     }
@@ -82,7 +77,7 @@ class ErrorBoundary extends React.Component<
               <Text style={{ color: "#fff", fontSize: 13, fontWeight: "700" }}>Back</Text>
             </Pressable>
             <Pressable onPress={() => this.recover("more")} style={{ flex: 1, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "#6f58f5" }}>
-              <Text style={{ color: "#fff", fontSize: 13, fontWeight: "700" }}>Return to More</Text>
+              <Text style={{ color: "#fff", fontSize: 13, fontWeight: "700" }}>Go to Home</Text>
             </Pressable>
           </View>
           <Pressable onPress={() => this.setState((state) => ({ ...state, detailsOpen: !state.detailsOpen }))} style={{ marginTop: 14, paddingVertical: 8 }}>
@@ -200,18 +195,27 @@ function InnerLayout() {
           animation: "fade",
         }}
       />
-      <FeedbackOverlay />
-      <RunningTasksPill />
+      <RouteGuard />
       <PairLinkHandler />
       <PendingDeviceApprovalHost />
-      <ShareIntentReceiver />
-      <ShareComposeModal />
-      <WatchBridgeHost />
-      <RuntimeTurnAnnouncerHost />
       <AuthPushHost />
       {showSplash ? <YaverSplash onDone={() => setShowSplash(false)} /> : null}
     </>
   );
+}
+
+// The app is only for Yaver Boxes now. Screens of the earlier product are still in
+// the code, but no link or notification can open them.
+function RouteGuard() {
+  const path = usePathname();
+  const router = useRouter();
+  const { isAuthenticated, isLoading } = useAuth();
+  useEffect(() => {
+    if (Platform.isTV || isLoading) return;
+    const to = routeFor(path, isAuthenticated);
+    if (to) router.replace(to);
+  }, [path, isAuthenticated, isLoading, router]);
+  return null;
 }
 
 export default function RootLayout() {
