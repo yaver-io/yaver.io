@@ -49,6 +49,26 @@ Audit of the current state: `AUDIT_BOX_PIVOT_ALL_SURFACES_2026-12-25.md`.
   off, needs a yes in the app that shows exactly what will be typed.
 - No private names, e-mails or keys in code, docs or requests to outside services.
 
+## 2a. Where things run (owner 25.12)
+
+- **Sign-in and accounts: on Hetzner.** Google, Apple, e-mail + password. Nothing else of the old
+  backend is needed for the box; plan the move of sign-in, accounts, devices and box sharing there
+  and say what stays on Convex until the move is done.
+- **The way to a box from outside: Cloudflare, in the owner's own Cloudflare account,** used safely:
+  - API tokens scoped to the Yaver zone and the Yaver tunnels only, never an account-wide key, never
+    on a box or in an app. A box holds only its own tunnel credential.
+  - **One tunnel (or one route) per box, bound to that box's owner.** A request reaches a box only
+    after our sign-in service has checked that this user owns the box or holds a valid share for it.
+    No user can name, list, reach or reuse another user's tunnel; guessing a box id must give
+    nothing. Write a test for exactly this (user A with B's box id, an expired share, a removed box).
+  - Removing a box or a share closes its route at once. Rotating a box's credential must not need
+    the owner at the box.
+  - The picture and keys stay encrypted between app and box; Cloudflare only carries them.
+  - Nothing of Talos or any other project of the owner in that scope: separate tokens, zone, names.
+- Direct connection (same network, or the box's own Wi-Fi) stays first choice; Cloudflare is the way
+  when that is not possible. First step is an audit of today's relay against these rules, written
+  to `docs/BOX_REMOTE_PATH.md` with the proposed design, before any change.
+
 ## 3. Phases
 
 ### Phase 0: the box itself, ready to test (first, the owner will test it)
