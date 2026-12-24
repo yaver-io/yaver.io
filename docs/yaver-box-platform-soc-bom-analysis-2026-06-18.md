@@ -57,7 +57,7 @@ project:
 - machine API wrapper;
 - OCPP/Kalkan energy gateway;
 - Talos screwdriver/robotics sidecar;
-- observe-first retrofit box for JCW, YH, Schleuniger, Simkab machinery;
+- observe-first retrofit box for JCW, YH, Schleuniger, factory machinery;
 - normal-person troubleshooting box for car/boat/home sensors where safe.
 
 Yaver's differentiator is not the SoC. The differentiator is the capability

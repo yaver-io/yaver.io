@@ -704,11 +704,11 @@ export default function LoginScreen() {
                   isTabletPortrait && styles.subtitleTablet,
                 ]}
               >
-                {"Remote AI Runtime"}
+                {"See and control your PCs"}
               </Text>
               {isTabletLandscape && (
                 <Text style={[styles.tertiaryTagline, { color: c.textMuted }]}>
-                  Sign in to drive your coding agent from anywhere.
+                  Turn them on, restart them and use them from anywhere.
                 </Text>
               )}
             </View>
@@ -729,7 +729,7 @@ export default function LoginScreen() {
                   marginBottom: 12,
                 }}
               >
-                <Text style={{ color: c.warn, fontSize: 13, fontWeight: "600" }}>
+                <Text style={{ color: c.warn, fontSize: 15, fontWeight: "600" }}>
                   {SESSION_EXPIRED_NOTICE}
                 </Text>
               </View>
@@ -745,65 +745,6 @@ export default function LoginScreen() {
               ]}
             >
               <View style={styles.buttons}>
-                {!showEmailForm && (
-                  <View style={{ marginBottom: 12, borderWidth: 1, borderColor: providerBorderColor, borderRadius: 12, backgroundColor: c.bgCard, padding: 12 }}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Choose Yaver server before sign in"
-                      onPress={() => setShowServerSetup((value) => !value)}
-                      style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
-                    >
-                      <Ionicons name="server-outline" size={18} color={c.accent} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ color: c.textPrimary, fontWeight: "700", fontSize: 14 }}>Server</Text>
-                        <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 11, marginTop: 2 }}>
-                          {getPrivateVpsUrlSync() || "Yaver hosted"}
-                        </Text>
-                      </View>
-                      <Ionicons name={showServerSetup ? "chevron-up" : "chevron-down"} size={17} color={c.textMuted} />
-                    </Pressable>
-                    {showServerSetup ? (
-                      <View style={{ marginTop: 12 }}>
-                        <Text style={{ color: c.textSecondary, fontSize: 12, lineHeight: 17 }}>
-                          Choose the server before Apple, Google, passkey, code, or email sign-in. This address stays only on this device.
-                        </Text>
-                        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-                          <Pressable
-                            onPress={() => setShowServerScanner(true)}
-                            style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 9, backgroundColor: c.accent, alignItems: "center", justifyContent: "center" }}
-                          >
-                            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 12 }}>Scan QR</Text>
-                          </Pressable>
-                          <TextInput
-                            accessibilityLabel="Private VPS URL before sign in"
-                            value={privateVpsDraft}
-                            onChangeText={(value) => { setPrivateVpsDraft(value); setPrivateVpsError(null); }}
-                            placeholder="https://vps.example.com"
-                            placeholderTextColor={c.textMuted}
-                            autoCapitalize="none"
-                            autoCorrect={false}
-                            keyboardType="url"
-                            style={{ flex: 1, minHeight: 40, borderWidth: 1, borderColor: c.border, borderRadius: 9, color: c.textPrimary, paddingHorizontal: 10, fontSize: 12 }}
-                          />
-                        </View>
-                        {privateVpsError ? <Text accessibilityRole="alert" style={{ color: c.error, fontSize: 11, marginTop: 7 }}>{privateVpsError}</Text> : null}
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 10 }}>
-                          <Pressable disabled={privateVpsBusy || !privateVpsDraft.trim()} onPress={() => void usePrivateVps()}>
-                            <Text style={{ color: c.accent, fontWeight: "700", opacity: privateVpsBusy || !privateVpsDraft.trim() ? 0.45 : 1 }}>Use this VPS</Text>
-                          </Pressable>
-                          {getPrivateVpsUrlSync() ? (
-                            <Pressable disabled={privateVpsBusy} onPress={() => void useHostedServer()}>
-                              <Text style={{ color: c.error, fontWeight: "700" }}>Use hosted</Text>
-                            </Pressable>
-                          ) : null}
-                        </View>
-                        <Text style={{ color: c.textMuted, fontSize: 10, lineHeight: 15, marginTop: 8 }}>
-                          QR codes contain only a server URL. Tokens, passwords, URL credentials, query parameters, and fragments are rejected.
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                )}
                 {passkeySupported && !showEmailForm && (
                   <Pressable
                     style={({ pressed }) => [
@@ -1145,6 +1086,65 @@ export default function LoginScreen() {
                     </>
                   )
                 ) : null}
+                {!showEmailForm && (
+                  <View style={{ marginTop: 24, borderWidth: 1, borderColor: providerBorderColor, borderRadius: 12, backgroundColor: c.bgCard, padding: 12 }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Choose Yaver server before sign in"
+                      onPress={() => setShowServerSetup((value) => !value)}
+                      style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+                    >
+                      <Ionicons name="server-outline" size={18} color={c.accent} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: c.textPrimary, fontWeight: "600", fontSize: 16 }}>Server</Text>
+                        <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 14, marginTop: 2 }}>
+                          {getPrivateVpsUrlSync() || "Yaver"}
+                        </Text>
+                      </View>
+                      <Ionicons name={showServerSetup ? "chevron-up" : "chevron-down"} size={17} color={c.textMuted} />
+                    </Pressable>
+                    {showServerSetup ? (
+                      <View style={{ marginTop: 12 }}>
+                        <Text style={{ color: c.textSecondary, fontSize: 15, lineHeight: 21 }}>
+                          Only if you run your own Yaver server. The address stays on this phone.
+                        </Text>
+                        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+                          <Pressable
+                            onPress={() => setShowServerScanner(true)}
+                            style={{ minHeight: 46, paddingHorizontal: 14, borderRadius: 9, backgroundColor: c.accent, alignItems: "center", justifyContent: "center" }}
+                          >
+                            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>Scan QR</Text>
+                          </Pressable>
+                          <TextInput
+                            accessibilityLabel="Server address before sign in"
+                            value={privateVpsDraft}
+                            onChangeText={(value) => { setPrivateVpsDraft(value); setPrivateVpsError(null); }}
+                            placeholder="https://vps.example.com"
+                            placeholderTextColor={c.textMuted}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            keyboardType="url"
+                            style={{ flex: 1, minHeight: 46, borderWidth: 1, borderColor: c.border, borderRadius: 9, color: c.textPrimary, paddingHorizontal: 10, fontSize: 16 }}
+                          />
+                        </View>
+                        {privateVpsError ? <Text accessibilityRole="alert" style={{ color: c.error, fontSize: 15, marginTop: 7 }}>{privateVpsError}</Text> : null}
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 10 }}>
+                          <Pressable disabled={privateVpsBusy || !privateVpsDraft.trim()} onPress={() => void usePrivateVps()}>
+                            <Text style={{ color: c.accent, fontWeight: "700", opacity: privateVpsBusy || !privateVpsDraft.trim() ? 0.45 : 1 }}>Use this server</Text>
+                          </Pressable>
+                          {getPrivateVpsUrlSync() ? (
+                            <Pressable disabled={privateVpsBusy} onPress={() => void useHostedServer()}>
+                              <Text style={{ color: c.error, fontWeight: "700" }}>Use Yaver's server</Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                        <Text style={{ color: c.textMuted, fontSize: 14, lineHeight: 20, marginTop: 8 }}>
+                          The QR code holds only the server address, never a password.
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                )}
               </View>
             </View>
             <Modal visible={showServerScanner} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setShowServerScanner(false)}>

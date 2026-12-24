@@ -1,6 +1,6 @@
 // provision-add.tsx — "Add a Yaver device" via its label QR (zero-touch /
 // DPP-style claiming). The buyer points the camera at the QR printed on a
-// Yaver-powered box (Talos edge node, blackbox Pi, any third-party hardware)
+// Yaver-powered box (or any third-party hardware)
 // — even before powering it on — and becomes the owner. The box then
 // self-credentials to this account on its next boot.
 //

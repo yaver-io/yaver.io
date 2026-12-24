@@ -386,9 +386,9 @@ timestamp, and verifies Authenticode before upload. Neither value belongs in the
 repository or logs.
 
 The older `keys/sign-windows.sh`/manual-draft instructions no longer describe
-the code and that script is not present. If Simkab's Certum SimplySign license
+the code and that script is not present. If the company's Certum SimplySign license
 exposes only an interactive certificate-store/virtual-card identity rather than
-an exportable PFX, use a locked-down Simkab-controlled Windows signing runner or
+an exportable PFX, use a locked-down factory-controlled Windows signing runner or
 the certificate product's supported automation service. Do not publish unsigned
 and do not run untrusted pull-request code on a signing runner.
 

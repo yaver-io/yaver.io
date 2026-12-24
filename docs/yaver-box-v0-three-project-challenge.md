@@ -7,7 +7,7 @@ three real projects without rewiring its internals:
 
 1. JCWElec listening / machine observe.
 2. OCPP / Kalkan energy metering.
-3. Simkab robotics / Ender screwdriver / Catpower screwdriver / Fairino early
+3. Factory robotics / Ender screwdriver / Catpower screwdriver / Fairino early
    bridge.
 
 This is the first challenge. Do not optimize for a generic "all ports" box
@@ -70,7 +70,7 @@ terminal carrier, or motor-control PCB until the three-project challenge passes.
 Later product split:
 
 - Yaver Box Energy: OCPP/Kalkan/metering.
-- Yaver Box Machine: JCWElec/Simkab machine listening.
+- Yaver Box Machine: JCWElec machine listening.
 - Yaver Box Robotics: Ender screwdriver/Catpower screwdriver/Fairino/camera/IO.
 
 V0 should not fork the hardware yet.
@@ -250,7 +250,7 @@ Useful ops:
 - `machine_connect`
 - `machine_read_tags`
 
-### Challenge C: Simkab Robotics
+### Challenge C: Factory Robotics
 
 Purpose: use the same box for robot/camera/machine assistance. Talos concrete
 robotics targets are the terminal-block cell, Fairino FR3, Ender-3 screw
@@ -283,7 +283,7 @@ Pass criteria:
 - A tedge-compatible screw trace can be represented at least as `{ok, reason,
   peak_a, ms}` once the motor/current path is wired.
 - Recipe records:
-  - project = `simkab-robotics`;
+  - project = `factory-robotics`;
   - robot backend = `ender-marlin` or `fairino-bridge`;
   - screwdriver driver = `usb-companion-bts7960-catpower`;
   - camera ID;
@@ -292,7 +292,7 @@ Pass criteria:
 
 Useful ops:
 
-- `box_profile_plan` with `ender`, `fairino`, or `simkab`
+- `box_profile_plan` with `ender`, `fairino`, or `factory-cell`
 - `robot_status`
 - `robot_snapshot`
 - `robot_config_set`
@@ -436,7 +436,7 @@ Recipe B: OCPP
   RS485 = PZEM-6L24
   Ethernet/Wi-Fi = charger/OCPP network
 
-Recipe C: Simkab robotics
+Recipe C: Factory robotics
   RS485 = optional machine/IO
   USB = Ender/Marlin
   Camera = workcell
@@ -549,7 +549,7 @@ The single box passes V0 when it can complete:
 ```text
 JCWElec:  see RS485 adapter -> sniff/read Modbus safely -> save recipe
 OCPP:     read PZEM-6L24 over RS485 -> expose meter values -> save recipe
-Simkab:   camera snapshot + Ender/Fairino health -> dry robot run -> save recipe
+Factory:   camera snapshot + Ender/Fairino health -> dry robot run -> save recipe
 ```
 
 Only after those pass should we split the design into the later three boxes.

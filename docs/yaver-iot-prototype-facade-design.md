@@ -9,7 +9,7 @@ Canonical product/context name: **Yaver Box**.
 "IoT", "industrial", "robotics", "EV", "home", "car", and "yacht" are profiles
 or use cases of Yaver Box, not separate products. The same box concept should
 scale from a normal person checking a car/boat/home sensor to an engineer
-debugging Simkab machinery or a Talos robot cell.
+debugging machinery or a Talos robot cell.
 
 ## 0. Thesis
 
@@ -56,7 +56,7 @@ Yaver Box is:
 - an RF/field-debug bench with SDR, LoRa, BLE, Wi-Fi, and cellular options;
 - a perception box with regular cameras, depth cameras, and LiDAR where useful;
 - a closed-loop remote development target for Talos, OCPP/Kalkan, robotics, and
-  Simkab machinery;
+  machinery;
 - a mobile-provisioned Linux box;
 - a safe way for Yaver agents to observe and operate approved hardware surfaces.
 
@@ -277,7 +277,7 @@ not make them required for the first kit.
 ### 4.6 Personal Max Prototype Pack
 
 Purpose: our first internal "more than Revolution Pi" bench box. This is not the
-sellable BOM. It is the learning rig for Talos robotics, OCPP/Kalkan, Simkab
+sellable BOM. It is the learning rig for Talos robotics, OCPP/Kalkan, factory
 machines, and random hardware projects.
 
 Include as much as is useful:
@@ -661,7 +661,7 @@ Closed-loop examples:
   result, adjust calibration.
 - OCPP/Kalkan: change load-balancing algorithm, replay charger/meter simulator
   or live bench meter, inspect per-phase current and charger state.
-- Simkab machinery: connect RS485/camera to a machine, read state/counters,
+- machinery: connect RS485/camera to a machine, read state/counters,
   improve Talos machine model and UI remotely.
 - Hardware product: power-cycle device, capture serial boot log, capture HDMI,
   read current draw, fix firmware/test code.
@@ -727,7 +727,7 @@ Example:
 
 ```text
 Yaver Mobile / remote engineer
-  -> gateway box in Simkab office
+  -> gateway box in office
     -> robot box beside robot arm
     -> meter box in electrical cabinet
     -> camera box watching machine HMI
@@ -962,9 +962,9 @@ closed_loop_runs
 The coding agent should be able to ask for intent-level actions:
 
 ```text
-"Find the box connected to the Sampo test rig and pull machine status."
-"Run a read-only Modbus discovery on the Fortaco meter cabinet."
-"Compare camera motion with current draw for the Simkab cut-strip machine."
+"Find the box connected to the factory test rig and pull machine status."
+"Run a read-only Modbus discovery on the plant meter cabinet."
+"Compare camera motion with current draw for the cut-strip machine."
 "Start a closed-loop Talos robotics run using robot-box and camera-box."
 "Collect 10 minutes of charger/meter telemetry from the OCPP bench."
 ```
@@ -1036,8 +1036,8 @@ an ad-hoc agent loop.
 
 ```json
 {
-  "planId": "pull-sampo-line-1-20260618",
-  "site": "sampo",
+  "planId": "pull-factory-line-1-20260618",
+  "site": "factory",
   "target": "machine-or-meter-id",
   "boxes": ["box-rs485-1", "box-camera-1"],
   "risk": "active_read",
@@ -1224,7 +1224,7 @@ banner:
 ```text
 Codex is reading meter-box-1
 Risk: active_read
-Plan: pull-fortaco-meter-10min
+Plan: pull-plant-meter-10min
 Raw sync: off
 [Stop] [View Plan] [View Live Data]
 ```
@@ -1235,7 +1235,7 @@ No invisible agent activity against physical systems.
 
 The same generic tool can fit several customer/project shapes.
 
-### Sampo / Fortaco Style Supplier Work
+### Factory Supplier Work
 
 Likely value:
 
@@ -1257,7 +1257,7 @@ watch crimp press for 30 min
 -> report downtime windows and inconsistent signals
 ```
 
-### Simkab Machinery
+### Machinery
 
 Likely value:
 
@@ -1387,9 +1387,9 @@ For machinery:
 
 ```json
 {
-  "name": "Simkab cut machine idle report",
+  "name": "cut machine idle report",
   "schedule": {"every": "5m"},
-  "targetBox": "simkab-line-box",
+  "targetBox": "line-box",
   "risk": "active_read",
   "reads": [
     {"capability": "machine.read_tags", "machine": "cut-strip-01"},
@@ -1991,7 +1991,7 @@ Once automations are package-shaped, a marketplace becomes natural:
 "Yacht morning report"
 "Workshop compressor monitor"
 "EV charger load report"
-"Simkab machine idle diagnosis"
+"machine idle diagnosis"
 "Robot camera calibration loop"
 "LoRa weather node collector"
 ```
@@ -2188,9 +2188,9 @@ Talos plan / AI edit
 -> Talos updates calibration or program
 ```
 
-## 13.2 Simkab Machinery Use Cases
+## 13.2 Machinery Use Cases
 
-The Simkab use case is brownfield machinery plus production engineering.
+The use case is brownfield machinery plus production engineering.
 
 Likely surfaces:
 
@@ -2473,11 +2473,11 @@ Outcome:
 - camera/depth/LiDAR snapshot verifies result;
 - agent adjusts calibration or code and repeats.
 
-### Demo F: Simkab Machine Wrapper
+### Demo F: Machine Wrapper
 
 Bench setup:
 
-- real or simulated Simkab machine interface;
+- real or simulated machine interface;
 - RS485/RS232/Modbus or camera-only fallback;
 - optional meter/current sensing;
 - Yaver Box.

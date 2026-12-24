@@ -169,14 +169,14 @@ func TestBoxProfilesIndustrialIoTPositioning(t *testing.T) {
 
 func TestBoxProfileAliasesResolveToPlans(t *testing.T) {
 	cases := map[string]string{
-		"kalkan":  "kalkan-ocpp-load-balancer",
-		"ocpp":    "kalkan-ocpp-load-balancer",
-		"talos":   "talos-screwdriver-cell",
-		"ender":   "ender-marlin-robotics",
-		"fairino": "fairino-cobot-cell",
-		"simkab":  "simkab-robotics-machine-cell",
-		"jcwelec": "jcwelec-cst18d",
-		"yh8030h": "yuanhan-yh8030h",
+		"kalkan":       "kalkan-ocpp-load-balancer",
+		"ocpp":         "kalkan-ocpp-load-balancer",
+		"talos":        "talos-screwdriver-cell",
+		"ender":        "ender-marlin-robotics",
+		"fairino":      "fairino-cobot-cell",
+		"factory-cell": "robotics-machine-cell",
+		"jcwelec":      "jcwelec-cst18d",
+		"yh8030h":      "yuanhan-yh8030h",
 	}
 	for alias, wantID := range cases {
 		res := boxProfilePlanHandler(OpsContext{}, json.RawMessage(`{"profile":"`+alias+`"}`))

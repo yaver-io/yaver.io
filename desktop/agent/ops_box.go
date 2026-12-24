@@ -50,7 +50,7 @@ func boxGate(c OpsContext) *OpsResult {
 func init() {
 	registerOpsVerb(opsVerbSpec{
 		Name:        "box_profiles",
-		Description: "List Yaver Box industrial-IoT profiles: Kalkan/OCPP, optional Talos/tedge interop, Ender/Marlin robotics, Fairino cobot, Simkab machine/robotics cells, Modbus/RS485, and observe-only legacy machines.",
+		Description: "List Yaver Box industrial-IoT profiles: Kalkan/OCPP, optional Talos/tedge interop, Ender/Marlin robotics, Fairino cobot, factory machine/robotics cells, Modbus/RS485, and observe-only legacy machines.",
 		Schema: ghostJSONSchema(map[string]interface{}{
 			"domain": map[string]interface{}{"type": "string", "description": "optional filter: rs485|energy|manufacturing|robotics"},
 		}),
@@ -223,7 +223,7 @@ func boxProfileCatalog() []boxProfile {
 		},
 		{
 			ID:      "talos-screwdriver-cell",
-			Aliases: []string{"talos", "screwdriver", "screw", "assembly", "simkab-assembly"},
+			Aliases: []string{"talos", "screwdriver", "screw", "assembly"},
 			Label:   "Talos Screwdriver Cell",
 			Domain:  "robotics",
 			Summary: "Industrial IoT robotics node that can run as a Yaver robot cell, a Talos/tedge screwdriver cell, or an interoperable setup: camera observe, taught approach path, Ender/Marlin or bridge motion, torque/height verification, IO, and recipe handoff.",
@@ -267,11 +267,11 @@ func boxProfileCatalog() []boxProfile {
 			SafetyGates:          []string{"robot controller safety remains primary", "reduced-speed teach mode first", "tool IO requires explicit profile and confirm gate"},
 		},
 		{
-			ID:      "simkab-robotics-machine-cell",
-			Aliases: []string{"simkab", "simkab-robotics", "simkab-machine", "wire-harness-cell"},
-			Label:   "Simkab Robotics/Machine Cell",
+			ID:      "robotics-machine-cell",
+			Aliases: []string{"factory-cell", "wire-harness-cell"},
+			Label:   "Robotics/Machine Cell",
 			Domain:  "manufacturing",
-			Summary: "Combined Simkab factory cell profile: Modbus/RS485 machine observe/control, camera/HMI view, optional Talos work-order context, screwdriver/robot assistance, and bounded job handoff.",
+			Summary: "Combined factory cell profile: Modbus/RS485 machine observe/control, camera/HMI view, optional Talos work-order context, screwdriver/robot assistance, and bounded job handoff.",
 			Hardware: []string{
 				"2x isolated RS485 for machine/meter/IO buses",
 				"USB camera for HMI or workcell",
@@ -377,7 +377,7 @@ func boxBOMCatalog() []boxBOM {
 			},
 			TotalLowUSD:  565,
 			TotalHighUSD: 1590,
-			UseFor:       []string{"Yaver Box main prototype", "Kalkan/OCPP load balancing", "optional Talos/tedge screwdriver sidecar", "Ender/Marlin robotics", "Fairino cobot supervision", "Simkab/JCW/YH machine wrapper", "multi-port Modbus lab"},
+			UseFor:       []string{"Yaver Box main prototype", "Kalkan/OCPP load balancing", "optional Talos/tedge screwdriver sidecar", "Ender/Marlin robotics", "Fairino cobot supervision", "factory/JCW/YH machine wrapper", "multi-port Modbus lab"},
 			Risks:        []string{"cost can creep through enclosure/harnesses", "RK3588S BSP must pass soak tests before field promise"},
 		},
 		{
@@ -487,9 +487,9 @@ func boxPlanForProfile(profile boxProfile) []boxPlanStep {
 			{ID: "vision", Title: "Verify cell view", Purpose: "Capture camera/HMI state before any motion or tool IO.", Ops: []string{"robot_snapshot"}, Safety: "no blind motion"},
 			{ID: "operate", Title: "Run bounded cobot program", Purpose: "Execute taught motions/tool actions only after profile bounds and operator approval.", Ops: []string{"robot_run", "robot_status"}, Safety: "tool IO and live motion require explicit profile/confirm gate"},
 		}
-	case "simkab-robotics-machine-cell":
+	case "robotics-machine-cell":
 		return []boxPlanStep{
-			{ID: "machine-observe", Title: "Observe Simkab machine bus", Purpose: "Sniff or scan RS485/Modbus while correlating values with operator-known changes.", Ops: []string{"machine_ports", "machine_sniff_start", "machine_sniff_status", "machine_sniff_stop", "machine_understand"}, Safety: "read-only discovery first"},
+			{ID: "machine-observe", Title: "Observe machine bus", Purpose: "Sniff or scan RS485/Modbus while correlating values with operator-known changes.", Ops: []string{"machine_ports", "machine_sniff_start", "machine_sniff_status", "machine_sniff_stop", "machine_understand"}, Safety: "read-only discovery first"},
 			{ID: "wrap", Title: "Wrap machine API", Purpose: "Expose the learned machine as stable tags for Talos jobs and Yaver console.", Ops: []string{"machine_connect", "machine_browse", "machine_read_tags"}, Requires: []string{"reviewed schematic/tag map"}, Safety: "writes disabled until safe ranges exist"},
 			{ID: "robotics", Title: "Attach robotics assist", Purpose: "Add Ender/Fairino/screwdriver/camera assistance to the same cell profile.", Ops: []string{"robot_status", "robot_snapshot", "robot_config_set", "robot_run"}, Requires: []string{"Talos work-order/fixture context"}, Safety: "local robot bounds and physical e-stop"},
 			{ID: "job", Title: "Submit bounded job", Purpose: "Run Talos-driven machine/robot job only after read-back and operator confirmation.", Ops: []string{"machine_submit_job", "robot_run"}, Safety: "confirm=true, read-back verify, no safety PLC replacement"},

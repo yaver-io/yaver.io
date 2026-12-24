@@ -70,7 +70,7 @@ func runManualUpdate(args []string) {
 // runRemoteUpdate triggers /agent/update on a remote peer. proxy-
 // ToDeviceJSON resolves the deviceHint (alias OR raw id) via the
 // same Convex device list the runner-auth-setup --target path uses,
-// so `yaver update --device simkab-vostro-3888` Just Works against
+// so `yaver update --device office-pc` Just Works against
 // any owned box. Output mirrors the local update header so terminal
 // users see the same banner whether they're upgrading themselves or
 // a peer.
