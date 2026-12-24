@@ -199,7 +199,50 @@ static String sha256Hex(const uint8_t *data, size_t length) {
   return bytesHex(digest, sizeof(digest));
 }
 
+// One request at a time, from Wi-Fi (HTTP) or from the cable to the box. The
+// handlers below do not know which one it is, so both get the same checks.
+struct WireRequest {
+  bool active = false;
+  uint32_t id = 0;
+  String method, path, body, nonce, controllerId, signature;
+};
+static WireRequest wire;
+
+static String requestHeader(const char *name) {
+  if (!wire.active) return server.header(name);
+  const String key = name;
+  if (key == "X-Yaver-Nonce") return wire.nonce;
+  if (key == "X-Yaver-Controller-ID") return wire.controllerId;
+  if (key == "X-Yaver-Signature") return wire.signature;
+  return "";
+}
+
+static String requestPath() { return wire.active ? wire.path : server.uri(); }
+static bool requestHasBody() { return wire.active ? !wire.body.isEmpty() : server.hasArg("plain"); }
+static String requestBody() { return wire.active ? wire.body : (server.hasArg("plain") ? server.arg("plain") : String()); }
+
+static uint32_t crc32Of(const char *data, size_t length) {
+  uint32_t crc = 0xffffffffu;
+  for (size_t i = 0; i < length; ++i) {
+    crc ^= static_cast<uint8_t>(data[i]);
+    for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+  }
+  return crc ^ 0xffffffffu;
+}
+
+static void wireSend(char kind, uint32_t id, JsonDocument &doc) {
+  String body;
+  serializeJson(doc, body);
+  char head[32];
+  snprintf(head, sizeof(head), "Y1 %c %lu %08lx ", kind, static_cast<unsigned long>(id),
+           static_cast<unsigned long>(crc32Of(body.c_str(), body.length())));
+  Serial1.print(head);
+  Serial1.print(body);
+  Serial1.print('\n');
+}
+
 static String requestMethod() {
+  if (wire.active) return wire.method;
   switch (server.method()) {
     case HTTP_GET: return "GET";
     case HTTP_POST: return "POST";
@@ -268,6 +311,13 @@ static void closeLease() {
 static void reply(int status, JsonDocument &doc) {
   String body;
   serializeJson(doc, body);
+  if (wire.active) {
+    JsonDocument out;
+    out["status"] = status;
+    out["body"] = body;
+    wireSend('R', wire.id, out);
+    return;
+  }
   server.send(status, "application/json", body);
 }
 
@@ -285,11 +335,11 @@ static bool authenticatedForHash(const String &bodyHash) {
     errorReply(409, "KVM_NOT_COMMISSIONED", "The input bridge is not commissioned.", "Connect to its setup Wi-Fi and finish setup.");
     return false;
   }
-  const String nonce = server.header("X-Yaver-Nonce");
-  const String controllerId = server.header("X-Yaver-Controller-ID");
-  const String signature = server.header("X-Yaver-Signature");
+  const String nonce = requestHeader("X-Yaver-Nonce");
+  const String controllerId = requestHeader("X-Yaver-Controller-ID");
+  const String signature = requestHeader("X-Yaver-Signature");
   const bool nonceOK = !authNonce.isEmpty() && beforeDeadline(authNonceUntil) && constantTimeEqual(nonce, authNonce);
-  const String canonical = nonce + "\n" + controllerId + "\n" + requestMethod() + "\n" + server.uri() + "\n" + bodyHash;
+  const String canonical = nonce + "\n" + controllerId + "\n" + requestMethod() + "\n" + requestPath() + "\n" + bodyHash;
   const bool signatureOK = !controllerId.isEmpty() && constantTimeEqual(signature, tokenHMAC(canonical));
   // Consume before verdict so a valid or invalid attempt can never replay it.
   authNonce = "";
@@ -298,7 +348,7 @@ static bool authenticatedForHash(const String &bodyHash) {
     errorReply(401, "KVM_AUTH_REQUIRED", "The input bridge rejected this credential.", "Pair the bridge again from Yaver.");
     return false;
   }
-  if (!controllerPaired && server.uri() != "/v1/pair") {
+  if (!controllerPaired && requestPath() != "/v1/pair") {
     errorReply(409, "KVM_PAIR_REQUIRED", "The input bridge is not paired to a Pi controller.", "Press the AtomS3U button and pair it from Yaver.");
     return false;
   }
@@ -306,12 +356,12 @@ static bool authenticatedForHash(const String &bodyHash) {
 }
 
 static bool authenticated() {
-  const String body = server.hasArg("plain") ? server.arg("plain") : "";
+  const String body = requestBody();
   return authenticatedForHash(sha256Hex(reinterpret_cast<const uint8_t *>(body.c_str()), body.length()));
 }
 
 static bool readJSON(JsonDocument &doc) {
-  if (!server.hasArg("plain") || deserializeJson(doc, server.arg("plain"))) {
+  if (!requestHasBody() || deserializeJson(doc, requestBody())) {
     errorReply(400, "KVM_BAD_JSON", "The request body is not valid JSON.", "Retry the action.");
     return false;
   }
@@ -467,7 +517,7 @@ static void handlePair() {
 	JsonDocument in;
 	if (!readJSON(in)) return;
 	const String controllerId = String(in["controllerId"] | "");
-	if (controllerId.isEmpty() || controllerId.length() > 128 || controllerId != server.header("X-Yaver-Controller-ID")) {
+	if (controllerId.isEmpty() || controllerId.length() > 128 || controllerId != requestHeader("X-Yaver-Controller-ID")) {
 		errorReply(400, "KVM_CONTROLLER_ID_INVALID", "The Pi controller identity is missing or invalid.", "Enroll the Pi, then retry pairing.");
 		return;
 	}
@@ -675,6 +725,18 @@ static void handleCommission() {
   if (!readJSON(in)) return;
   const String ssid = String(in["ssid"] | "");
   const String password = String(in["password"] | "");
+  if (wire.active && ssid.isEmpty()) {
+    // Cable only: the box carries everything, so this stick needs no Wi-Fi.
+    bearerToken = randomHex(32);
+    saveCommissioning("", "", bearerToken);
+    WiFi.mode(WIFI_OFF);
+    JsonDocument out;
+    out["ok"] = true;
+    out["deviceId"] = deviceId;
+    out["token"] = bearerToken; // once, over the cable
+    reply(200, out);
+    return;
+  }
   if (ssid.isEmpty() || ssid.length() > 32 || password.length() < 8 || password.length() > 63) {
     errorReply(400, "KVM_WIFI_INVALID", "A Wi-Fi name and an 8-63 byte WPA2 password are required.", "Enter a secured 2.4 GHz Wi-Fi network.");
     return;
@@ -790,6 +852,98 @@ static void usbEvent(void *, esp_event_base_t, int32_t event, void *) {
   }
 }
 
+static void wireBegin() {
+#ifdef YAVER_KVM_STICKS3
+  const int rx = M5.getPin(m5::pin_name_t::port_a_scl);
+  const int tx = M5.getPin(m5::pin_name_t::port_a_sda);
+#else
+  const int rx = 1; // white Grove wire
+  const int tx = 2; // yellow Grove wire
+#endif
+  Serial1.setRxBufferSize(4096);
+  Serial1.setTxBufferSize(4096);
+  Serial1.begin(460800, SERIAL_8N1, rx, tx);
+}
+
+static void wireHello() {
+  JsonDocument doc;
+  doc["deviceId"] = deviceId;
+  doc["version"] = YAVER_KVM_VERSION;
+  doc["board"] = kBoard;
+  doc["commissioned"] = !bearerToken.isEmpty();
+  wireSend('H', 0, doc);
+}
+
+static void wireDispatch() {
+  static const struct {
+    const char *method;
+    const char *path;
+    void (*handler)();
+  } routes[] = {
+      {"POST", "/v1/commission", handleCommission},
+      {"GET", "/v1/challenge", handleChallenge},
+      {"GET", "/v1/status", handleStatus},
+      {"POST", "/v1/pair", handlePair},
+      {"POST", "/v1/unpair", handleUnpair},
+      {"POST", "/v1/session/open", handleOpen},
+      {"POST", "/v1/session/heartbeat", handleHeartbeat},
+      {"POST", "/v1/session/close", handleClose},
+      {"POST", "/v1/release-all", handleReleaseAll},
+      {"POST", "/v1/action", handleAction},
+  };
+  for (const auto &route : routes) {
+    if (wire.method == route.method && wire.path == route.path) {
+      route.handler();
+      return;
+    }
+  }
+  errorReply(404, "KVM_ROUTE_NOT_FOUND", "Unknown bridge route.", "Update Yaver and the stick firmware together.");
+}
+
+static void wireLine(const String &line) {
+  // Y1 Q <id> <crc> <json>; anything else is noise.
+  if (!line.startsWith("Y1 Q ")) return;
+  const int idEnd = line.indexOf(' ', 5);
+  if (idEnd < 0 || line.length() < static_cast<size_t>(idEnd) + 11 || line[idEnd + 9] != ' ') return;
+  const char *json = line.c_str() + idEnd + 10;
+  const size_t length = line.length() - idEnd - 10;
+  if (strtoul(line.substring(idEnd + 1, idEnd + 9).c_str(), nullptr, 16) != crc32Of(json, length)) return;
+  JsonDocument doc;
+  if (deserializeJson(doc, json, length)) return;
+  wire.active = true;
+  wire.id = strtoul(line.substring(5, idEnd).c_str(), nullptr, 10);
+  wire.method = String(doc["method"] | "");
+  wire.path = String(doc["path"] | "");
+  wire.body = String(doc["body"] | "");
+  wire.nonce = String(doc["headers"]["X-Yaver-Nonce"] | "");
+  wire.controllerId = String(doc["headers"]["X-Yaver-Controller-ID"] | "");
+  wire.signature = String(doc["headers"]["X-Yaver-Signature"] | "");
+  wireDispatch();
+  wire = WireRequest();
+}
+
+static void pollWire() {
+  static String line;
+  static bool skip = false;
+  static uint32_t nextHello = 0;
+  while (Serial1.available()) {
+    const char c = static_cast<char>(Serial1.read());
+    if (c == '\n') {
+      if (!skip) wireLine(line);
+      line = "";
+      skip = false;
+    } else if (line.length() >= 4000) {
+      skip = true;
+    } else if (!skip && c != '\r') {
+      line += c;
+    }
+  }
+  if (!beforeDeadline(nextHello)) {
+    nextHello = millis() + 1000;
+    wireHello();
+  }
+}
+
 static void sendBeacon() {
   if (WiFi.status() != WL_CONNECTED || bearerToken.isEmpty()) return;
   JsonDocument doc;
@@ -833,6 +987,7 @@ void setup() {
   USB.manufacturerName("Yaver");
   USB.begin();
   loadConfig();
+  wireBegin();
 
   const char *headers[] = {"X-Yaver-Nonce", "X-Yaver-Controller-ID", "X-Yaver-Signature", "X-Yaver-SHA256", "X-Yaver-HMAC"};
   server.collectHeaders(headers, 5);
@@ -851,13 +1006,14 @@ void setup() {
 
   if (bearerToken.isEmpty()) {
     startSetupAP();
-  } else {
+  } else if (!wifiSSID.isEmpty()) {
     WiFi.mode(WIFI_STA);
     WiFi.begin(wifiSSID.c_str(), wifiPassword.c_str());
     const uint32_t deadline = millis() + 15000;
     while (WiFi.status() != WL_CONNECTED && beforeDeadline(deadline)) {
       pollRepeat();
-      delay(20);
+      pollWire();
+      delay(5);
     }
   }
   server.begin();
@@ -897,6 +1053,7 @@ static void showState() {
 
 void loop() {
   server.handleClient();
+  pollWire();
   const bool down = buttonDown();
   static uint32_t buttonDownAt = 0;
   if (down && !buttonWasDown) {

@@ -14,9 +14,19 @@ apt-get install -y --no-install-recommends ca-certificates ffmpeg v4l-utils
 if ! id yaver >/dev/null 2>&1; then
   useradd --system --create-home --home-dir /var/lib/yaver --shell /usr/sbin/nologin yaver
 fi
-usermod -a -G video,plugdev yaver
+usermod -a -G video,plugdev,dialout yaver
 install -m 0755 "$AGENT" /usr/local/bin/yaver
 install -d -o yaver -g yaver -m 0700 /var/lib/yaver/.yaver
+
+# Optional cable to the stick (Raspberry Pi 4): pin 7 = box TX, pin 29 = box RX,
+# pin 9 = ground. Never connect the 5 V wire: the PC already powers the stick.
+CONFIG=/boot/firmware/config.txt
+if [ -f "$CONFIG" ] && ! grep -q '^dtoverlay=uart3' "$CONFIG"; then
+  printf '\n# Yaver stick cable\ndtoverlay=uart3\n' >> "$CONFIG"
+fi
+install -m 0644 /dev/stdin /etc/udev/rules.d/70-yaver-stick.rules <<'RULE'
+SUBSYSTEM=="tty", KERNEL=="ttyAMA3", SYMLINK+="yaver-stick", GROUP="dialout", MODE="0660"
+RULE
 
 install -m 0644 /dev/stdin /etc/systemd/system/yaver-physical-kvm.service <<'UNIT'
 [Unit]
@@ -28,7 +38,7 @@ Wants=network-online.target
 Type=simple
 User=yaver
 Group=yaver
-SupplementaryGroups=video plugdev
+SupplementaryGroups=video plugdev dialout
 Environment=HOME=/var/lib/yaver
 ExecStart=/usr/local/bin/yaver serve
 Restart=on-failure

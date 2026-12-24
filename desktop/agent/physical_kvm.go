@@ -143,12 +143,13 @@ type physicalKVMManager struct {
 	session    physicalKVMSession
 	configPath func() (string, error)
 	client     *http.Client
+	wire       *physicalKVMWire
 }
 
 var physicalKVM = newPhysicalKVMManager()
 
 func newPhysicalKVMManager() *physicalKVMManager {
-	m := &physicalKVMManager{}
+	m := &physicalKVMManager{wire: newPhysicalKVMWire()}
 	m.configPath = func() (string, error) {
 		dir, err := yaverDir()
 		if err != nil {
@@ -161,7 +162,7 @@ func newPhysicalKVMManager() *physicalKVMManager {
 	transport.DialContext = physicalKVMDialContext
 	m.client = &http.Client{
 		Timeout:   4 * time.Second,
-		Transport: transport,
+		Transport: physicalKVMTransport{wire: m.wire, wifi: transport},
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return errors.New("M5 bridge redirects are not allowed")
 		},
@@ -400,6 +401,7 @@ func (m *physicalKVMManager) requestWith(ctx context.Context, binding physicalKV
 	if err != nil {
 		return err
 	}
+	req.Header.Set(physicalKVMWireHeader, binding.DeviceID)
 	digest := sha256.Sum256(raw)
 	m.signRequest(req, binding, nonce, hex.EncodeToString(digest[:]))
 	if payload != nil {
@@ -442,6 +444,7 @@ func (m *physicalKVMManager) challenge(ctx context.Context, binding physicalKVMB
 	if err != nil {
 		return "", err
 	}
+	req.Header.Set(physicalKVMWireHeader, binding.DeviceID)
 	resp, err := m.client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("KVM_UNREACHABLE: M5Stack challenge failed: %w", err)
@@ -497,7 +500,11 @@ func (m *physicalKVMManager) pair(ctx context.Context, rawURL, token string) (ph
 	if err := validatePhysicalKVMToken(token); err != nil {
 		return physicalKVMStatus{}, err
 	}
-	binding := physicalKVMBinding{URL: baseURL, Token: strings.TrimSpace(token)}
+	return m.pairBinding(ctx, physicalKVMBinding{URL: baseURL, Token: strings.TrimSpace(token)})
+}
+
+func (m *physicalKVMManager) pairBinding(ctx context.Context, binding physicalKVMBinding) (physicalKVMStatus, error) {
+	var err error
 	binding.ControllerID = strings.TrimSpace(localDeviceID())
 	if binding.ControllerID == "" || len(binding.ControllerID) > 128 {
 		binding.ControllerID, err = randomOpaqueID("pi-", 16)
@@ -774,12 +781,19 @@ func (s *HTTPServer) handlePhysicalKVMPair(w http.ResponseWriter, r *http.Reques
 		var req struct {
 			URL   string `json:"url"`
 			Token string `json:"token"`
+			Wire  bool   `json:"wire"`
 		}
 		if json.NewDecoder(io.LimitReader(r.Body, physicalKVMMaxBody)).Decode(&req) != nil {
 			jsonError(w, http.StatusBadRequest, "invalid json body")
 			return
 		}
-		status, err := physicalKVM.pair(r.Context(), req.URL, req.Token)
+		var status physicalKVMStatus
+		var err error
+		if req.Wire {
+			status, err = physicalKVM.pairOverWire(r.Context())
+		} else {
+			status, err = physicalKVM.pair(r.Context(), req.URL, req.Token)
+		}
 		if err != nil {
 			jsonError(w, http.StatusBadRequest, err.Error())
 			return

@@ -1,0 +1,17 @@
+[Unit]
+Description=Yaver Box setup over Bluetooth and optional own Wi-Fi
+After=bluetooth.service NetworkManager.service
+Requires=bluetooth.service
+Wants=NetworkManager.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/yaver/yaver_box_setup.py
+Restart=always
+RestartSec=3
+StateDirectory=yaver-box
+StateDirectoryMode=0700
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
