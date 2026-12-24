@@ -53,20 +53,20 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
 
 @layer base {
   :root {
-    /* The gray of a BIOS setup screen, with a little blue. Low index = strong
-       text, 900 = the page and cards, 950 = the darker gray bands. */
+    /* The gray of a BIOS setup screen, #D3D3D3 (950). Low index = strong text,
+       900 = the lighter gray for cards and every second band. */
     --surface-50: 23 26 46;
     --surface-100: 30 33 52;
     --surface-200: 48 52 68;
     --surface-300: 60 64 82;
     --surface-400: 74 78 94;
-    --surface-500: 88 92 107;
-    --surface-600: 150 155 168;
-    --surface-700: 169 174 185;
-    --surface-800: 188 193 203;
-    --surface-850: 222 225 230;
-    --surface-900: 236 238 241;
-    --surface-950: 213 216 222;
+    --surface-500: 86 88 98;
+    --surface-600: 150 150 150;
+    --surface-700: 169 169 169;
+    --surface-800: 186 186 186;
+    --surface-850: 224 224 224;
+    --surface-900: 236 236 236;
+    --surface-950: 211 211 211;
     --selection-bg: rgba(0, 0, 0, 0.08);
 
     /* Semantic tokens — light. <fg> = solid badge text on solid bg.

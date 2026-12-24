@@ -115,10 +115,10 @@ export const lightBrandShadow = {
 } as const;
 
 export const lightTokens = {
-  background: "#ECEEF1",
+  background: "#ECECEC",
   surface: "#FFFFFF",
   surfaceElevated: "#FFFFFF",
-  surfaceMuted: "#D5D8DE",
+  surfaceMuted: "#D3D3D3",
   textPrimary: "#0A0A0F",
   textSecondary: "#5A5A66",
   // Muted copy still carries remedies, timestamps, and compact labels. The old
@@ -140,9 +140,9 @@ export const lightTokens = {
   statusErrorSoft: "rgba(220, 38, 38, 0.12)",
   statusNeutral: "#5A5A66",
   statusNeutralSoft: "rgba(90, 90, 102, 0.08)",
-  border: "#D5D8DE",
-  borderStrong: "#A9AEB9",
-  divider: "#DFE2E7",
+  border: "#D3D3D3",
+  borderStrong: "#A9A9A9",
+  divider: "#DFDFDF",
   shadowSm: "rgba(0, 0, 0, 0.06)",
   shadowMd: "rgba(0, 0, 0, 0.12)",
 } as const;

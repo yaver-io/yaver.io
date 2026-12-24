@@ -96,5 +96,5 @@ test("DarkColors.bg and bgTabBar are wired to darkTokens.background", () => {
 
 test("the light palette is untouched by the dark fix", () => {
   const light = palette(tokensSrc, "lightTokens");
-  assert.equal(light.background, "#ECEEF1");
+  assert.equal(light.background, "#ECECEC");
 });

@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 GROUND = (42, 63, 208, 255)  # #2a3fd0, BIOS blue
-MARK = (213, 216, 222, 255)  # #d5d8de, BIOS gray
+MARK = (211, 211, 211, 255)  # #d3d3d3, BIOS gray
 ON_LIGHT = (42, 63, 208, 255)  # #2a3fd0, the mark without a tile on a light page
 CLEAR = (0, 0, 0, 0)
 # The mark: 121 wide, 141 high.
@@ -105,7 +105,7 @@ def main():
             blue = Image.new("RGBA", im.size, ON_LIGHT)
             blue.putalpha(im.getchannel("A"))
             blue.save(path)
-    tile = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="115" fill="#2a3fd0"/><g fill="#d5d8de" transform="translate(146.2 128) scale(1.8156)">{SVG_MARK}</g></svg>\n'
+    tile = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="115" fill="#2a3fd0"/><g fill="#d3d3d3" transform="translate(146.2 128) scale(1.8156)">{SVG_MARK}</g></svg>\n'
     Path("yaver-store-assets/oauth-logo/yaver-logo.svg").write_text(tile)
     Path("web/public/logo.svg").write_text(tile)
     vector = '''<?xml version="1.0" encoding="utf-8"?>
@@ -116,8 +116,8 @@ def main():
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group android:scaleX="0.29" android:scaleY="0.29" android:translateX="36.46" android:translateY="33.56">
-        <path android:fillColor="#D5D8DE" android:pathData="M25,0a25,25 0 1,0 0.001,0z" />
-        <path android:fillColor="#D5D8DE" android:pathData="M121,3H78L44,82V141H77V82Z" />
+        <path android:fillColor="#D3D3D3" android:pathData="M25,0a25,25 0 1,0 0.001,0z" />
+        <path android:fillColor="#D3D3D3" android:pathData="M121,3H78L44,82V141H77V82Z" />
     </group>
 </vector>
 '''

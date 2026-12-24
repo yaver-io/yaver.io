@@ -10,10 +10,10 @@ function Scene() {
       <defs>
         <linearGradient id="case" x2="0" y2="1"><stop stopColor="#fff" /><stop offset="1" stopColor="#cfd1d7" /></linearGradient>
       </defs>
-      <rect x="-2000" y="330" width="5000" height="72" fill="#a9aeb9" />
-      <path d="M300 270h70l14 66h-98z" fill="#8a909d" />
-      <rect x="100" y="24" width="470" height="262" rx="16" fill="#a9aeb9" />
-      <rect x="112" y="36" width="446" height="238" rx="7" fill="#d5d8de" />
+      <rect x="-2000" y="330" width="5000" height="72" fill="#a9a9a9" />
+      <path d="M300 270h70l14 66h-98z" fill="#8c8c8c" />
+      <rect x="100" y="24" width="470" height="262" rx="16" fill="#a9a9a9" />
+      <rect x="112" y="36" width="446" height="238" rx="7" fill="#d3d3d3" />
       <g fill="#171a2e" fontFamily="Menlo, monospace" fontSize="18">
         <text x="144" y="86">Please select boot device:</text>
         <rect x="138" y="108" width="260" height="28" fill="#2a3fd0" />
@@ -22,20 +22,20 @@ function Scene() {
         <text x="148" y="194">Windows Boot Manager</text>
         <text x="144" y="244" fontSize="14">↑↓ to move, Enter to select</text>
       </g>
-      <path d="M560 250c60 0 40 76 96 76" fill="none" stroke="#eceef1" strokeWidth="7" />
+      <path d="M560 250c60 0 40 76 96 76" fill="none" stroke="#ececec" strokeWidth="7" />
       <rect x="630" y="272" width="150" height="70" rx="20" fill="#9a9dab" />
       <rect x="630" y="264" width="150" height="70" rx="20" fill="url(#case)" />
       <rect x="667" y="273" width="76" height="50" rx="6" fill="#2233ad" />
       <rect x="667" y="273" width="76" height="14" rx="6" fill="#2a3fd0" />
-      <rect x="674" y="294" width="34" height="5" fill="#d5d8de" /><rect x="674" y="305" width="52" height="5" fill="#fff" />
+      <rect x="674" y="294" width="34" height="5" fill="#d3d3d3" /><rect x="674" y="305" width="52" height="5" fill="#fff" />
       <rect x="780" y="286" width="5" height="26" rx="2.5" fill="#171a2e" />
-      <rect x="812" y="102" width="122" height="246" rx="22" fill="#a9aeb9" />
+      <rect x="812" y="102" width="122" height="246" rx="22" fill="#a9a9a9" />
       <rect x="818" y="108" width="110" height="234" rx="17" fill="#fff" />
-      <rect x="818" y="140" width="110" height="66" fill="#eceef1" />
+      <rect x="818" y="140" width="110" height="66" fill="#ececec" />
       <rect x="826" y="156" width="58" height="9" fill="#2a3fd0" />
       <rect x="826" y="171" width="42" height="5" fill="#7c86ff" />
       <rect x="826" y="182" width="66" height="5" fill="#7c86ff" />
-      <g fill="#d5d8de">
+      <g fill="#d3d3d3">
         <rect x="859" y="222" width="28" height="24" rx="7" /><rect x="827" y="250" width="28" height="24" rx="7" />
         <rect x="891" y="250" width="28" height="24" rx="7" /><rect x="859" y="278" width="28" height="24" rx="7" />
       </g>
@@ -86,13 +86,13 @@ const FAQ = [
 
 export default function Home() {
   return (
-    <div className="bg-surface-900 text-surface-50">
+    <div className="bg-surface-950 text-surface-50">
       <section className="overflow-hidden bg-[#2a3fd0] text-white">
         <div className="mx-auto max-w-6xl px-5 pt-16 text-center sm:pt-24">
           <h1 className="mx-auto max-w-3xl text-balance text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl">Your PC won’t start. Your phone can fix it.</h1>
           <p className="mx-auto mt-5 max-w-2xl text-lg leading-relaxed">Yaver Box shows your PC’s screen on your phone and works as its keyboard and mouse, before Windows, Linux or macOS has even loaded.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/download" className="rounded-full bg-[#d5d8de] px-7 py-3.5 text-base font-semibold text-[#171a2e] hover:bg-white focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white">Get the app</Link>
+            <Link href="/download" className="rounded-full bg-[#d3d3d3] px-7 py-3.5 text-base font-semibold text-[#171a2e] hover:bg-white focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white">Get the app</Link>
             <a href={PLANS} className="rounded-full border-2 border-white px-7 py-3 text-base font-semibold hover:bg-[#2233ad] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white">Build your own box</a>
           </div>
           <p className="mt-4 text-base">The box is in development and not on sale yet.</p>
@@ -107,7 +107,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="always" className="bg-[#c3c7cf]">
+      <section id="always" className="bg-[#c0c0c0]">
         <div className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
           <h2 className="max-w-3xl text-balance text-3xl font-bold tracking-tight sm:text-4xl">Still there when the internet or the power is not</h2>
           <div className="mt-10 grid gap-10 md:grid-cols-3">
@@ -116,12 +116,12 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="setup" className="bg-surface-950">
+      <section id="setup" className="bg-surface-900">
         <div className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
           <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Set up like a smart plug</h2>
           <ol className="mt-10 grid gap-5 md:grid-cols-3">
             {STEPS.map((s, i) => (
-              <li key={s.title} className="rounded-3xl bg-surface-900 p-7">
+              <li key={s.title} className="rounded-3xl bg-surface-950 p-7">
                 <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-full bg-brand text-lg font-bold text-brand-fg">{i + 1}</span>
                 <h3 className="mt-5 text-xl font-semibold">{s.title}</h3>
                 <p className="mt-2 text-lg leading-relaxed text-surface-300">{s.text}</p>
@@ -139,7 +139,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="questions" className="bg-surface-950">
+      <section id="questions" className="bg-surface-900">
         <div className="mx-auto max-w-3xl px-5 py-16 sm:py-24">
           <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Questions</h2>
           <dl className="mt-8">
@@ -150,7 +150,7 @@ export default function Home() {
 
       <section className="bg-[#2a3fd0] px-5 py-16 text-center text-white sm:py-20">
         <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Be ready before the next black screen</h2>
-        <Link href="/download" className="mt-7 inline-block rounded-full bg-[#d5d8de] px-7 py-3.5 text-base font-semibold text-[#171a2e] hover:bg-white">Get the app</Link>
+        <Link href="/download" className="mt-7 inline-block rounded-full bg-[#d3d3d3] px-7 py-3.5 text-base font-semibold text-[#171a2e] hover:bg-white">Get the app</Link>
       </section>
     </div>
   );
