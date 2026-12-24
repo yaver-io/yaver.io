@@ -36,8 +36,8 @@ Audit of the current state: `AUDIT_BOX_PIVOT_ALL_SURFACES_2026-12-25.md`.
 - Builds and deploys run on this Mac (MSIX on the usual Windows build host, never Ahmet's PC).
   **Never start a GitHub Actions workflow.**
 - One build at a time. Check free disk first, clean the job's scratch after.
-- `main` requires signed commits. Work on branch `box-all-surfaces` (start it from
-  `box-keep-ai-offline`), push it. Do not bypass the rule; the owner merges or says FORS.
+- No branches and no pull requests (owner 25.12): commit and push straight to `main`
+  (`git pull --rebase` first; history must stay linear; never force-push).
 - Commit only your own paths. Never `git stash`. Never deploy to check something; one release per
   surface per converged change.
 - Backend (Convex) deploys and store submissions for review need the owner's yes. TestFlight and

@@ -5,8 +5,7 @@ ready to flash, so he can test with real hardware. No GitHub Actions for builds 
 
 ## Source
 
-- Branch `box-keep-ai-offline` = pull request 20 on top of `main`. `main` refuses unsigned commits; if the
-  pull request is still open, build from the branch head and write the commit in the report.
+- `main` (owner 25.12: no branches, no pull requests; commit and push straight to `main`).
 - Website is already deployed from kivanc-legacy (Cloudflare, wrangler). Do not redeploy it.
 - Backend (Convex): no backend file changed in this round. Do not deploy it.
 
