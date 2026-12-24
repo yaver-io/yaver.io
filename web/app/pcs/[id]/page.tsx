@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/use-auth";
 import { useDevices } from "@/lib/use-devices";
 import LivePc from "@/components/box/LivePc";
 
-const BLUE = "#2A3FD0";
+const BLUE = "#B8431A";
 const PALE = "#ECECEC";
 const INK = "#171A2E";
 

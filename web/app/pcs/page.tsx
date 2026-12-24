@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/use-auth";
 import { useDevices } from "@/lib/use-devices";
 import { boxName } from "@/lib/boxLive";
 
-const BLUE = "#2A3FD0";
+const BLUE = "#B8431A";
 const GRAY = "#D3D3D3";
 const PALE = "#ECECEC";
 const INK = "#171A2E";

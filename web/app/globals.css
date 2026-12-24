@@ -116,7 +116,7 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
     /* Semantic tokens — dark. Solid stays the same hue but slightly
        lighter; soft variants use translucent overlays so they blend
        with the dark surface stack. */
-    --brand: 74 97 232;           /* #4A61E8 */
+    --brand: 224 112 64;          /* #E07040 */
     --brand-fg: 255 255 255;
     --brand-soft: 44 54 102;
     --brand-soft-fg: 184 190 255;

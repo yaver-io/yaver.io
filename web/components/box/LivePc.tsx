@@ -23,7 +23,7 @@ const HEARTBEAT_MS = 4000; // the stick drops control after 10 s of silence
 const RETRY_MS = 2500;
 const NO_ANSWER = "The box didn't answer. Check its power and Wi-Fi.";
 
-const BLUE = "#2A3FD0";
+const BLUE = "#B8431A";
 const GRAY = "#D3D3D3";
 const PALE = "#ECECEC";
 const INK = "#171A2E";
