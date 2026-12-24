@@ -3,6 +3,7 @@ import { mutation, query, internalMutation, internalQuery, QueryCtx, MutationCtx
 import { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { deleteInfraGrantArtifactsForUser } from "./access";
+import { deleteBoxSharesForUser } from "./boxes";
 import { isOwner } from "./ownerAllowlist";
 import {
   welcomeHtml,
@@ -491,6 +492,15 @@ async function mergeUserInto(
         await ctx.db.patch(row._id, { guestUserId: targetUserId } as any);
       }
     }
+  }
+
+  // Yaver Box sharing. A share with myself would be pointless, so it goes.
+  for (const row of await ctx.db.query("boxShares").withIndex("by_owner", (q) => q.eq("ownerUserId", sourceUserId)).collect()) {
+    await ctx.db.patch(row._id, { ownerUserId: targetUserId });
+  }
+  for (const row of await ctx.db.query("boxShares").withIndex("by_guest", (q) => q.eq("guestUserId", sourceUserId)).collect()) {
+    if (row.ownerUserId === targetUserId || row.ownerUserId === sourceUserId) await ctx.db.delete(row._id);
+    else await ctx.db.patch(row._id, { guestUserId: targetUserId });
   }
 
   // guestInvitations also stores guestUserId optionally.
@@ -1867,6 +1877,7 @@ export const deleteAccount = mutation({
       await ctx.db.delete(device._id);
     }
 
+    await deleteBoxSharesForUser(ctx, userId);
     await deleteInfraGrantArtifactsForUser(ctx, userId);
 
     // Delete the user

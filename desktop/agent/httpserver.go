@@ -55,6 +55,11 @@ type HTTPServer struct {
 	deviceID     string
 	convexURL    string
 	hostname     string
+
+	// People the owner invited to this box (box_guest.go).
+	boxGuestOnce  sync.Once
+	boxGuestState *boxGuests
+
 	// operatorMode marks this box as part of a Yaver-operated compute fleet.
 	// It disables the paired-token owner fast-path so the operator principal
 	// remains the only owner-equivalent identity. Default false.
@@ -615,7 +620,19 @@ func (s *HTTPServer) Start(ctx context.Context) error {
 	mux.HandleFunc("/kvm/session/", s.auth(s.handlePhysicalKVMSession))
 	mux.HandleFunc("/kvm/action", s.auth(s.handlePhysicalKVMAction))
 	mux.HandleFunc("/kvm/capture", s.auth(s.handlePhysicalKVMCapture))
+	mux.HandleFunc("/kvm/view", s.auth(s.handlePhysicalKVMView))
+	mux.HandleFunc("/kvm/live", s.auth(s.handleBoxLive))
+	mux.HandleFunc("/kvm/ice", s.auth(s.handleBoxICE))
+	mux.HandleFunc("/kvm/power", s.auth(s.handleBoxPower))
+	mux.HandleFunc("/kvm/power/setup", s.auth(s.handleBoxPowerSetup))
 	mux.HandleFunc("/kvm/release-all", s.auth(s.handlePhysicalKVMReleaseAll))
+	mux.HandleFunc("/kvm/keepup", s.auth(s.handleBoxKeepUp))
+	mux.HandleFunc("/kvm/pc", s.auth(s.handleBoxPC))
+	mux.HandleFunc("/kvm/screen", s.auth(s.handleBoxScreen))
+	mux.HandleFunc("/kvm/recipes", s.auth(s.handleBoxRecipes))
+	mux.HandleFunc("/kvm/run", s.auth(s.handleBoxRun))
+	mux.HandleFunc("/kvm/processes", s.auth(s.handleBoxProcesses))
+	mux.HandleFunc("/kvm/processes/stop", s.auth(s.handleBoxProcessStop))
 	mux.HandleFunc("/kvm/firmware", s.auth(s.handlePhysicalKVMFirmware))
 	// Apple TV now-playing metadata SSE (delta push to phone / car / glass).
 	mux.HandleFunc("/appletv/nowplaying/stream", s.auth(s.handleAppleTVNowPlayingStream))
@@ -2283,6 +2300,10 @@ func (s *HTTPServer) auth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		token := strings.TrimPrefix(authHeader, "Bearer ")
+		if strings.HasPrefix(token, boxTicketPrefix) {
+			s.boxGuestRequest(token, next, w, r)
+			return
+		}
 
 		// Fast path: exact match with the agent's own token
 		if secretEqual(token, s.token) {

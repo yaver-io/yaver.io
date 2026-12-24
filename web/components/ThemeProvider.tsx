@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { CONVEX_URL } from "@/lib/constants";
 
 type Theme = "light" | "dark";
@@ -9,23 +10,25 @@ const ThemeContext = createContext<{
   theme: Theme;
   toggle: () => void;
   setTheme: (theme: Theme) => void;
-}>({ theme: "dark", toggle: () => {}, setTheme: () => {} });
+}>({ theme: "light", toggle: () => {}, setTheme: () => {} });
 
 export function useTheme() {
   return useContext(ThemeContext);
 }
 
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>("light");
   const [mounted, setMounted] = useState(false);
+  // The public pages are always blue and light gray; dark exists only in the dashboard.
+  const canBeDark = (usePathname() ?? "").startsWith("/dashboard");
   const localMutation = useRef(0);
 
   useEffect(() => {
-    const stored = localStorage.getItem("theme") as Theme | null;
+    const stored = localStorage.getItem("yaver_theme") as Theme | null;
     if (stored) {
       setTheme(stored);
     }
-    // Default is dark — no system preference override
+    // Default is light gray — no system preference override
     setMounted(true);
   }, []);
 
@@ -47,7 +50,10 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
       const row = data?.settings?.appearanceThemeBySurface?.find?.(
         (item: { surface?: string }) => item.surface === "web",
       );
-      if (row?.theme === "light" || row?.theme === "dark") setTheme(row.theme);
+      if (row?.theme === "light" || row?.theme === "dark") {
+        localStorage.setItem("yaver_theme", row.theme);
+        setTheme(row.theme);
+      }
     }).catch(() => {
       // Offline keeps the cached local preference; appearance is never a gate.
     });
@@ -57,16 +63,17 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   useEffect(() => {
     if (!mounted) return;
     const root = document.documentElement;
-    if (theme === "dark") {
+    if (theme === "dark" && canBeDark) {
       root.classList.add("dark");
     } else {
       root.classList.remove("dark");
     }
-    localStorage.setItem("theme", theme);
-  }, [theme, mounted]);
+  }, [theme, mounted, canBeDark]);
 
   const chooseTheme = useCallback((next: Theme) => {
     localMutation.current += 1;
+    // Saved only on a real choice; the old "theme" key was written for everybody.
+    localStorage.setItem("yaver_theme", next);
     setTheme(next);
     const token = localStorage.getItem("yaver_auth_token");
     if (!token) return;

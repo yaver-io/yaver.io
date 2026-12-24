@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { KEYS, PC_MAKES, RESTART_CHORD, START_KEYS, START_MS, chord, controlProblem, moveAction, pointerAction, startKey } from "./pcRescue.ts";
+
+test("every key the phone offers exists in the stick firmware", () => {
+  const fw = fs.readFileSync(new URL("../../../hardware/yaver-physical-kvm/firmware/src/main.cpp", import.meta.url), "utf8");
+  assert.match(fw, /KEY_F1 \+ number - 1/);
+  for (const key of [...KEYS.map((k) => k.key), ...START_KEYS, "ctrl", "alt", "shift", "win"]) {
+    if (/^f([1-9]|1[0-2])$/.test(key)) continue;
+    assert.ok(fw.includes(`name == "${key}"`), `firmware has no key "${key}"`);
+  }
+  assert.ok(fw.includes('kind == "key_repeat"'));
+});
+
+test("start-up keys are ones the stick can press, and survive the restart", () => {
+  const known = new Set(KEYS.map((k) => k.key));
+  for (const m of PC_MAKES) for (const k of [m.boot, m.bios]) {
+    assert.ok(known.has(k), `${m.id}: ${k}`);
+    assert.ok((START_KEYS as readonly string[]).includes(k), `${m.id}: ${k} cannot be chosen by hand`);
+  }
+  assert.equal(startKey("boot", "dell"), "f12");
+  assert.equal(startKey("bios", null), null);
+  const fw = fs.readFileSync(new URL("../../../hardware/yaver-physical-kvm/firmware/src/main.cpp", import.meta.url), "utf8");
+  assert.ok(START_MS <= Number(/kRepeatMaxMs = (\d+)/.exec(fw)?.[1]));
+  assert.equal(RESTART_CHORD.keepRepeat, true);
+  assert.match(fw, /if \(!\(in\["keepRepeat"\] \| false\)\) stopRepeat\(\);/);
+});
+
+test("chords keep modifier order", () => {
+  assert.deepEqual(chord("delete", ["alt", "ctrl"]), { kind: "key", key: "ctrl+alt+delete" });
+  assert.deepEqual(chord("f2", []), { kind: "key", key: "f2" });
+});
+
+test("pointer events outside the picture are dropped", () => {
+  assert.equal(pointerAction({ type: "tap", button: "left", x: 1280, y: 5, w: 1280, h: 720 }), null);
+  assert.equal(pointerAction({ type: "tap", button: "left", x: NaN, y: 5, w: 1280, h: 720 }), null);
+  assert.deepEqual(pointerAction({ type: "tap", button: "right", x: 10, y: 5, w: 1280, h: 720 }),
+    { kind: "tap", button: "right", x: 10, y: 5, width: 1280, height: 720 });
+  assert.equal(pointerAction({ type: "wheel", delta: 0 }), null);
+});
+
+test("touchpad movement is never lost, only split", () => {
+  assert.deepEqual(moveAction(300, -0.4), { action: { kind: "move", dx: 120, dy: 0 }, restX: 180, restY: -0.4 });
+  assert.equal(moveAction(0.6, 0.2).action, null);
+});
+
+test("a second controller stops retries, a restarting PC does not", () => {
+  assert.equal(controlProblem({ code: "KVM_ACTION_REFUSED", error: "KVM_TAKEN_OVER: another device" }).retry, false);
+  assert.equal(controlProblem({ code: "KVM_SESSION_REFUSED", error: "bridge 409 KVM_USB_NOT_READY: x" }).retry, true);
+  assert.equal(controlProblem(null).code, "KVM_UNREACHABLE");
+  // Locked with the button on the box: say so, and go on by itself after the unlock.
+  const locked = controlProblem({ code: "KVM_LOCKED", error: "KVM_LOCKED: the box is locked" });
+  assert.ok(locked.retry && locked.message.includes("on its side"));
+});
+
+test("trust covers input only, never pairing or firmware updates", () => {
+  const fw = fs.readFileSync(new URL("../../../hardware/yaver-physical-kvm/firmware/src/main.cpp", import.meta.url), "utf8");
+  const body = (name: string) => {
+    const start = fw.indexOf(`static void ${name}() {`);
+    assert.ok(start >= 0, name);
+    return fw.slice(start, fw.indexOf("\n}\n", start));
+  };
+  for (const name of ["handleOpen", "handleHeartbeat"]) assert.match(body(name), /inputAllowed\(\)/, name);
+  for (const name of ["handlePair", "handleUnpair", "handleFirmwareUpload"]) {
+    assert.match(body(name), /beforeDeadline\(armedUntil\)/, name);
+    assert.doesNotMatch(body(name), /inputAllowed\(\)/, name);
+  }
+});

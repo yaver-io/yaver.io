@@ -174,6 +174,19 @@ type validatedAccessMeta struct {
 	Expiry time.Time
 }
 
+// boxTicketPrefix marks a guest's ticket to one Yaver Box. It arrives in the
+// password slot but is never a password: it opens the box screens of a single
+// device and must not reach any cache or route that means "the owner".
+const boxTicketPrefix = "ybt_"
+
+func isBoxTicket(pw string) bool { return strings.HasPrefix(strings.TrimSpace(pw), boxTicketPrefix) }
+
+// boxTicketPathAllowed is everything a guest may reach on somebody else's box.
+// The box checks the ticket again and has a stricter list of its own.
+func boxTicketPathAllowed(path string) bool {
+	return path == "/health" || path == "/capture/frame.jpg" || (strings.HasPrefix(path, "/kvm/") && !strings.Contains(path, ".."))
+}
+
 type exposeRoute struct {
 	deviceID  string
 	port      int
@@ -664,10 +677,18 @@ func (s *RelayServer) validateRelayAccessWithReason(pw, action, deviceID, token 
 		return "", true, "", nil
 	}
 
+	ticket := isBoxTicket(pw)
+	if ticket && (action != "proxy" || deviceID == "") {
+		return "", false, RelayDenyBadPassword, nil
+	}
 	cacheKey := relayAccessCacheKey(action, deviceID, pw, token)
 	s.validatedPwMu.RLock()
 	if expiry, ok := s.validatedPw[cacheKey]; ok && time.Now().Before(expiry) {
+		cached := s.validatedAccessMeta[cacheKey]
 		s.validatedPwMu.RUnlock()
+		if ticket {
+			return cached.UserID, true, "", nil
+		}
 		return s.resolveUserIDFromPassword(pw), true, "", nil
 	}
 	s.validatedPwMu.RUnlock()
@@ -675,6 +696,9 @@ func (s *RelayServer) validateRelayAccessWithReason(pw, action, deviceID, token 
 	userID, ok, isPaid, plan, reason, err := s.validateAndResolveViaConvexE(pw, action, deviceID, token)
 	if ok {
 		expiry := time.Now().Add(5 * time.Minute)
+		if ticket {
+			expiry = time.Now().Add(30 * time.Second) // access taken back must end soon
+		}
 		s.validatedPwMu.Lock()
 		s.validatedPw[cacheKey] = expiry
 		s.validatedAccessMeta[cacheKey] = validatedAccessMeta{
@@ -684,7 +708,7 @@ func (s *RelayServer) validateRelayAccessWithReason(pw, action, deviceID, token 
 			Expiry: expiry,
 		}
 		s.validatedPwMu.Unlock()
-		if userID != "" {
+		if userID != "" && !ticket {
 			s.pwUserIDMu.Lock()
 			s.pwUserIDs[pw] = userID
 			s.pwUserIDExp[pw] = expiry
@@ -957,7 +981,7 @@ func readBodyForSignature(r *http.Request, limit int64) ([]byte, error) {
 // handlers. Returns "" when Convex is not configured or the password
 // doesn't map to a user (shared-password mode).
 func (s *RelayServer) resolveUserIDFromPassword(pw string) string {
-	if pw == "" || s.convexURL == "" {
+	if pw == "" || s.convexURL == "" || isBoxTicket(pw) {
 		return ""
 	}
 	s.pwUserIDMu.RLock()
@@ -1929,6 +1953,10 @@ func (s *RelayServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 	if relayPw == "" {
 		relayPw = r.URL.Query().Get("__rp")
 	}
+	if isBoxTicket(relayPw) && !boxTicketPathAllowed(forwardPath) {
+		writeRelayErrorCode(w, http.StatusForbidden, RelayCodePasswordInvalid, "this access is for the box screen only")
+		return
+	}
 	// Asymmetric per-device signature path (preferred; no shared secret in the
 	// URL/logs). It is tried first and, on any failure, falls through to the
 	// password path — so a client that hasn't migrated is never locked out.
@@ -2013,7 +2041,9 @@ func (s *RelayServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 	// Hand the browser a scoped cookie so the assets this page is about to
 	// request can authenticate themselves. Only ever on an ALREADY-authorized
 	// request, so this widens nothing.
-	setWebviewAuthCookie(w, r, deviceID, s.webviewCookieSecret)
+	if !isBoxTicket(relayPw) { // the cookie would outlive the path limit above
+		setWebviewAuthCookie(w, r, deviceID, s.webviewCookieSecret)
+	}
 
 	// owner-dev (Convex owner allowlist) is exempt from the per-user rate
 	// limit and the bandwidth cap below. The verdict came from Convex about

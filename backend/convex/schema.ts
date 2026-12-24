@@ -2435,6 +2435,39 @@ export default defineSchema({
 
   // Removed infra-grant rows retained for migration only. Hosts used to share selected devices/machines with
   // another user without giving them blanket access to the whole account.
+  // Yaver Box sharing (boxes.ts). One row per person per box.
+  boxShares: defineTable({
+    deviceId: v.string(),
+    ownerUserId: v.id("users"),
+    email: v.string(),
+    guestUserId: v.optional(v.id("users")),
+    status: v.union(v.literal("invited"), v.literal("active")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_device", ["deviceId"]).index("by_owner", ["ownerUserId"])
+    .index("by_guest", ["guestUserId"]).index("by_email", ["email"]),
+  // A guest's short-lived key to one box. Only its hash is stored.
+  boxTickets: defineTable({
+    hash: v.string(),
+    shareId: v.id("boxShares"),
+    deviceId: v.string(),
+    expiresAt: v.number(),
+  }).index("by_hash", ["hash"]).index("by_share", ["shareId"]),
+  // Video carried by our relay, per box hardware.
+  boxUse: defineTable({
+    boxKey: v.string(),
+    startedAt: v.number(),
+    month: v.string(),
+    usedBytes: v.number(),
+    packBytes: v.number(),
+  }).index("by_box", ["boxKey"]),
+  boxPacks: defineTable({
+    orderId: v.string(),
+    boxKey: v.string(),
+    gb: v.number(),
+    boughtAt: v.number(),
+  }).index("by_order", ["orderId"]),
+
   infraAccessGrants: defineTable({
     hostUserId: v.id("users"),
     guestUserId: v.id("users"),

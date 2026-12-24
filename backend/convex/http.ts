@@ -5,6 +5,7 @@ import { api, internal } from "./_generated/api";
 import type { SessionScope } from "./auth";
 import { sha256Hex, randomHex } from "./auth";
 import { managedDeviceIdFor } from "./cloudMachines";
+import { usableIceServers } from "./boxPolicy";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "jose";
 import { isOwnerEmail, isOwner } from "./ownerAllowlist";
 import { decryptStoredOidcSecret } from "./admin";
@@ -5608,6 +5609,68 @@ http.route({
   }),
 });
 
+// ── Yaver Boxes ──────────────────────────────────────────────────────
+
+/** Cloudflare carries the video when phone and box cannot meet directly.
+ *  Without its keys the answer is honest: direct only. */
+async function boxIceServers(deviceId: string) {
+  const direct = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
+  const key = process.env.CLOUDFLARE_TURN_KEY_ID;
+  const secret = process.env.CLOUDFLARE_TURN_API_TOKEN;
+  if (!key || !secret) return { iceServers: direct, relay: false };
+  try {
+    const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${key}/credentials/generate-ice-servers`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ttl: 3600, customIdentifier: (await sha256Hex(deviceId)).slice(0, 32) }),
+      signal: AbortSignal.timeout(4000),
+    });
+    const iceServers = res.ok ? usableIceServers((await res.json()).iceServers) : [];
+    return iceServers.length ? { iceServers, relay: true } : { iceServers: direct, relay: false };
+  } catch {
+    return { iceServers: direct, relay: false };
+  }
+}
+
+/** POST /box {do, ...} — sharing, guest tickets and relayed video. See boxes.ts. */
+http.route({
+  path: "/box",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const authHeader = request.headers.get("Authorization");
+    if (!authHeader?.startsWith("Bearer ")) return errorResponse("Unauthorized", 401);
+    const tokenHash = await sha256Hex(authHeader.slice(7));
+    const body = await request.json().catch(() => ({}));
+    const deviceId = String(body.deviceId ?? "").slice(0, 128);
+    const id = String(body.id ?? "").slice(0, 128);
+    const done = (r: { ok: boolean; code?: string }) =>
+      jsonResponse(r, r.ok ? 200 : r.code === "SIGNED_OUT" ? 401 : r.code === "NOT_YOUR_BOX" || r.code === "NO_ACCESS" ? 403 : 400);
+    switch (body.do) {
+      case "share": return done(await ctx.runMutation(internal.boxes.share, { tokenHash, deviceId, email: String(body.email ?? "").slice(0, 300) }));
+      case "people": return done(await ctx.runQuery(internal.boxes.people, { tokenHash, deviceId }));
+      case "unshare": return done(await ctx.runMutation(internal.boxes.unshare, { tokenHash, id }));
+      case "for_me": return done(await ctx.runQuery(internal.boxes.forMe, { tokenHash }));
+      case "accept": return done(await ctx.runMutation(internal.boxes.accept, { tokenHash, id }));
+      case "ticket": {
+        const ticket = `ybt_${Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+        const made = await ctx.runMutation(internal.boxes.newTicket, { tokenHash, deviceId, ticketHash: await sha256Hex(ticket) });
+        return done(made.ok ? { ...made, ticket } as { ok: boolean } : made);
+      }
+      case "check_ticket":
+        return done(await ctx.runQuery(internal.boxes.checkTicket, { tokenHash, deviceId, ticketHash: await sha256Hex(String(body.ticket ?? "")) }));
+      case "allowance": return done(await ctx.runQuery(internal.boxes.allowance, { tokenHash, deviceId }));
+      case "ice": {
+        const allowance = await ctx.runQuery(internal.boxes.allowance, { tokenHash, deviceId });
+        if (!allowance.ok) return done(allowance);
+        if (allowance.left <= 0) return jsonResponse({ ok: true, iceServers: [{ urls: ["stun:stun.cloudflare.com:3478"] }], relay: false, limit: true });
+        return jsonResponse({ ok: true, ...(await boxIceServers(deviceId)) });
+      }
+      case "use": return done(await ctx.runMutation(internal.boxes.recordUse, { tokenHash, deviceId, bytes: Number(body.bytes) || 0 }));
+      default: return errorResponse("Unknown box action", 400);
+    }
+  }),
+});
+
 // ── Relay Password Validation ────────────────────────────────────────
 
 /** POST /relay/validate — Relay servers call this to validate per-user passwords. No user auth required (relay auth). */
@@ -5624,6 +5687,16 @@ http.route({
         typeof body.token === "string" && body.token
           ? await sha256Hex(body.token)
           : undefined;
+      // A guest's ticket opens exactly one box. It is marked, so the relay limits
+      // it to the box screens and never treats it as the owner's password.
+      if (body.password.startsWith("ybt_")) {
+        const open = body.action === "proxy" && typeof body.deviceId === "string"
+          ? await ctx.runQuery(internal.boxes.relayTicket, { ticketHash: await sha256Hex(body.password), deviceId: body.deviceId })
+          : null;
+        return open?.ok
+          ? jsonResponse({ ok: true, userId: open.userId, plan: "free", isPaid: false, viaShare: true })
+          : jsonResponse({ ok: false, reason: "bad_password" }, 401);
+      }
       const result = await ctx.runQuery(internal.userSettings.validateRelayPassword, {
         password: body.password,
         deviceId: typeof body.deviceId === "string" ? body.deviceId : undefined,

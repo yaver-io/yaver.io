@@ -11,7 +11,7 @@ live on 2026-06-13 (Hetzner + magara), not inferred.
 ## 0. TL;DR
 
 - **magara** (office box, `10.0.0.45`) is the staged redroid studio host. Reachable
-  **only via the Hetzner Tailscale subnet route** (`simkab-vostro-3888` online) — or
+  **only via the Hetzner Tailscale subnet route** (`the office PC` online) — or
   from a Mac with Tailscale **up + `--accept-routes`** (this Mac's key is authorized;
   Hetzner's is not). magara is **x86_64** (i5-3210M, 3.7 GB RAM, Intel HD, no GPU).
 - The full pipeline **works**: redroid boots, the app installs + launches, and it can be

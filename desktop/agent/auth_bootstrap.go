@@ -228,6 +228,8 @@ func runBootstrapServe(httpPort int) {
 		os.Exit(1)
 	}
 
+	offerBoxSetup(session.Code, httpPort)
+
 	fmt.Printf("  Host:        %s\n", hostname)
 	fmt.Println("  Passkey:")
 	fmt.Println()
@@ -400,6 +402,7 @@ func runBootstrapServe(httpPort int) {
 					fmt.Fprintf(os.Stderr, "bootstrap: restart pairing: %v\n", err)
 					os.Exit(1)
 				}
+				offerBoxSetup(session.Code, httpPort)
 				fmt.Println("  New passkey:")
 				fmt.Print(bigPasskey(session.Code))
 				continue
@@ -419,6 +422,7 @@ func runBootstrapServe(httpPort int) {
 			beaconCancel()
 			relayCancel()
 			EndPairingSession()
+			closeBoxSetup()
 			// Re-exec ourselves as `yaver serve`. The real serve
 			// path picks up the freshly saved token and the
 			// normal runServe flow takes over.
@@ -435,6 +439,7 @@ func runBootstrapServe(httpPort int) {
 				fmt.Fprintf(os.Stderr, "bootstrap: rotate pairing: %v\n", err)
 				os.Exit(1)
 			}
+			offerBoxSetup(session.Code, httpPort)
 			fmt.Println("  New passkey:")
 			fmt.Print(bigPasskey(session.Code))
 		}

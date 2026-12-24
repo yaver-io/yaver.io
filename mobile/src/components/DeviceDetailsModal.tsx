@@ -607,6 +607,28 @@ function ShellActionRow({ device, onClose }: { device: Device; onClose: () => vo
       </Pressable>
       <Pressable
         onPress={() => {
+          // The PC wired to this box (HDMI capture + USB stick), not the box itself.
+          if (!isActive) {
+            selectDevice(device).catch(() => {});
+          }
+          onClose();
+          setTimeout(() => { router.push("/pc-rescue"); }, 200);
+        }}
+        style={{
+          flexDirection: "row", alignItems: "center", gap: 6,
+          paddingHorizontal: 12, paddingVertical: 8,
+          borderRadius: 8,
+          backgroundColor: "rgba(31,43,214,0.14)",
+          borderWidth: 1,
+          borderColor: "rgba(110,120,255,0.55)",
+        }}
+      >
+        <Text style={{ color: c.textPrimary, fontSize: 13, fontWeight: "700" }}>
+          🛟  Rescue PC
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={() => {
           // Apple TV remote rides the active quicClient transport like Desktop.
           if (!isActive) {
             selectDevice(device).catch(() => {});

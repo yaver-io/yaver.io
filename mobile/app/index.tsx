@@ -6,7 +6,7 @@ import { useColors } from "../src/context/ThemeContext";
 import { YaverAppIcon } from "../src/components/YaverAppIcon";
 
 export default function IndexScreen() {
-  const { isAuthenticated, isLoading, surveyCompleted } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
   const c = useColors();
 
   if (isLoading) {
@@ -19,15 +19,12 @@ export default function IndexScreen() {
   }
 
   if (isAuthenticated) {
-    if (!surveyCompleted) {
-      return <Redirect href="/survey" />;
-    }
     // On a TV the phone tab bar is cramped and not focus-friendly on a remote —
     // route to the 10-foot lean-back launcher instead (app/tv-home.tsx).
     if (Platform.isTV) {
       return <Redirect href="/tv-home" />;
     }
-    return <Redirect href="/(tabs)/tasks" />;
+    return <Redirect href="/pcs" />;
   }
 
   // On a TV (Apple TV / Google TV) typing credentials is painful — use the

@@ -6,7 +6,7 @@ const APP_ICON = require("../../assets/icon.png");
 /**
  * The one canonical Yaver mark used before authentication and during startup.
  * Keeping the asset reference here prevents individual entry points from
- * recreating (or tinting) the Y into the legacy blue chevron.
+ * drawing their own version. The icon itself comes from brand/make_icons.py.
  */
 export function YaverAppIcon({
   size = 92,
@@ -31,7 +31,7 @@ export function YaverAppIcon({
 const styles = StyleSheet.create({
   tile: {
     overflow: "hidden",
-    backgroundColor: "#fff",
+    backgroundColor: "#2a3fd0",
   },
   image: {
     width: "100%",

@@ -25,6 +25,12 @@ const nextConfig: NextConfig = {
       { source: "/ai", destination: "/llms.txt", permanent: true },
       // Yaver is free; the pricing page is retired (temporary so it can return).
       { source: "/pricing", destination: "/", permanent: false },
+      // An old page about coding agents; Yaver is about reaching your PC now.
+      { source: "/remote-ai-coding-agent", destination: "/", permanent: true },
+      // Marketing of the old coding product. Temporary, the pages are still in the repo.
+      ...["/blog", "/apps", "/games", "/integrations"].map((source) => ({ source, destination: "/", permanent: false })),
+      // The dashboard's voice settings still link to this one post.
+      { source: "/blog/:slug((?!stt-tts-voice-local-byok$).*)", destination: "/", permanent: false },
     ];
   },
   // Apple App Site Association lives under /.well-known/ but the

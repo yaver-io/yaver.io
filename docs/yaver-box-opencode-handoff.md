@@ -131,7 +131,7 @@ Look in `../talos`.
 Relevant areas found:
 
 - `MACHINE_CAPACITY_FORECAST_DESIGN.md`
-  - Names Simkab/JCWelec-style machines: CST18D, CC36, YH-8030H, JCW-2TP,
+  - Names JCWelec-style machines: CST18D, CC36, YH-8030H, JCW-2TP,
     JCW-F3.
   - Contains capacity/cycle-time/machine-monitoring thinking.
 - `ROBOT_LEARNING_LOOP_DESIGN.md`
@@ -207,7 +207,7 @@ screw_cell_inventory
 Use existing Yaver `robot_*`, `gcode_*`, camera, scheduler, and task-package
 concepts. Add new ops only where the generic surface is missing.
 
-## JCWelec / Simkab Machine Monitoring Requirement
+## JCWelec Machine Monitoring Requirement
 
 Add this as a first-class Yaver Box use case.
 
@@ -218,7 +218,7 @@ Target machines from Talos context include:
 - JCW-F3;
 - Schleuniger CC36;
 - Yuanhan YH-8030H;
-- related Simkab cut/strip/crimp/test machinery.
+- related factory cut/strip/crimp/test machinery.
 
 The box should support multiple monitoring paths because brownfield machinery is
 inconsistent:
@@ -379,7 +379,7 @@ internals as a casual user product.
    for:
    - Yaver Box Max / premium first box rationale;
    - Talos screwdriver/fastening cell;
-   - JCWelec/Simkab machine monitoring.
+   - JCWelec machine monitoring.
 2. Convert the design into a first prototype BOM/checklist:
    - exact modules;
    - connector labels;

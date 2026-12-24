@@ -110,6 +110,9 @@ type physicalKVMStatus struct {
 	KeyboardLayout   string `json:"keyboardLayout,omitempty"`
 	USBReady         bool   `json:"usbReady"`
 	Armed            bool   `json:"armed"`
+	Off              bool   `json:"off,omitempty"`
+	Asleep           bool   `json:"asleep,omitempty"`
+	BIOS             bool   `json:"bios,omitempty"` // the PC is before its operating system
 	LeaseActive      bool   `json:"leaseActive"`
 	LeaseRemainingMS uint32 `json:"leaseRemainingMs,omitempty"`
 	Code             string `json:"code,omitempty"`
@@ -143,12 +146,13 @@ type physicalKVMManager struct {
 	session    physicalKVMSession
 	configPath func() (string, error)
 	client     *http.Client
+	wire       *physicalKVMWire
 }
 
 var physicalKVM = newPhysicalKVMManager()
 
 func newPhysicalKVMManager() *physicalKVMManager {
-	m := &physicalKVMManager{}
+	m := &physicalKVMManager{wire: newPhysicalKVMWire()}
 	m.configPath = func() (string, error) {
 		dir, err := yaverDir()
 		if err != nil {
@@ -161,7 +165,7 @@ func newPhysicalKVMManager() *physicalKVMManager {
 	transport.DialContext = physicalKVMDialContext
 	m.client = &http.Client{
 		Timeout:   4 * time.Second,
-		Transport: transport,
+		Transport: physicalKVMTransport{wire: m.wire, wifi: transport},
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return errors.New("M5 bridge redirects are not allowed")
 		},
@@ -316,6 +320,9 @@ func validatePhysicalKVMURL(raw string) (string, error) {
 }
 
 func (m *physicalKVMManager) request(ctx context.Context, method, path string, payload any, out any) error {
+	if boxLockStops(method, path) {
+		return errBoxLocked
+	}
 	if err := m.load(); err != nil {
 		return err
 	}
@@ -400,6 +407,7 @@ func (m *physicalKVMManager) requestWith(ctx context.Context, binding physicalKV
 	if err != nil {
 		return err
 	}
+	req.Header.Set(physicalKVMWireHeader, binding.DeviceID)
 	digest := sha256.Sum256(raw)
 	m.signRequest(req, binding, nonce, hex.EncodeToString(digest[:]))
 	if payload != nil {
@@ -442,6 +450,7 @@ func (m *physicalKVMManager) challenge(ctx context.Context, binding physicalKVMB
 	if err != nil {
 		return "", err
 	}
+	req.Header.Set(physicalKVMWireHeader, binding.DeviceID)
 	resp, err := m.client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("KVM_UNREACHABLE: M5Stack challenge failed: %w", err)
@@ -477,6 +486,15 @@ func (m *physicalKVMManager) status(ctx context.Context) (physicalKVMStatus, err
 	return status, err
 }
 
+// switchedOff is true only when the stick itself says so: a missing stick does
+// not hide the picture.
+func (m *physicalKVMManager) switchedOff(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	status, err := m.status(ctx)
+	return err == nil && status.Off
+}
+
 func validatePhysicalKVMToken(raw string) error {
 	token := strings.TrimSpace(raw)
 	if len(token) != 64 {
@@ -497,7 +515,11 @@ func (m *physicalKVMManager) pair(ctx context.Context, rawURL, token string) (ph
 	if err := validatePhysicalKVMToken(token); err != nil {
 		return physicalKVMStatus{}, err
 	}
-	binding := physicalKVMBinding{URL: baseURL, Token: strings.TrimSpace(token)}
+	return m.pairBinding(ctx, physicalKVMBinding{URL: baseURL, Token: strings.TrimSpace(token)})
+}
+
+func (m *physicalKVMManager) pairBinding(ctx context.Context, binding physicalKVMBinding) (physicalKVMStatus, error) {
+	var err error
 	binding.ControllerID = strings.TrimSpace(localDeviceID())
 	if binding.ControllerID == "" || len(binding.ControllerID) > 128 {
 		binding.ControllerID, err = randomOpaqueID("pi-", 16)
@@ -565,6 +587,18 @@ func (m *physicalKVMManager) open(ctx context.Context) (string, error) {
 	return sessionID, nil
 }
 
+// refuse separates "another device took control" from "the lease ended", so a
+// phone can reconnect after a PC restart without fighting a second controller.
+func (s physicalKVMSession) refuse(sessionID string) error {
+	if s.ID == "" || s.LeaseID == "" || sessionID == "" {
+		return fmt.Errorf("KVM_LEASE_REQUIRED: acquire a fresh control lease")
+	}
+	if sessionID != s.ID {
+		return fmt.Errorf("KVM_TAKEN_OVER: another device controls this PC")
+	}
+	return nil
+}
+
 func (m *physicalKVMManager) action(ctx context.Context, sessionID string, action map[string]any) (uint32, error) {
 	// Serialize assignment and delivery. If two requests were allowed to leave
 	// concurrently, sequence 2 could reach the bridge before sequence 1 and
@@ -572,9 +606,9 @@ func (m *physicalKVMManager) action(ctx context.Context, sessionID string, actio
 	m.actionMu.Lock()
 	defer m.actionMu.Unlock()
 	m.mu.Lock()
-	if m.session.ID == "" || sessionID != m.session.ID {
+	if err := m.session.refuse(sessionID); err != nil {
 		m.mu.Unlock()
-		return 0, fmt.Errorf("KVM_LEASE_REQUIRED: acquire a fresh control lease")
+		return 0, err
 	}
 	m.session.Seq++
 	seq := m.session.Seq
@@ -622,13 +656,22 @@ func (m *physicalKVMManager) actionCurrent(ctx context.Context, action map[strin
 
 func (m *physicalKVMManager) heartbeat(ctx context.Context, sessionID string) error {
 	m.mu.Lock()
-	if sessionID != m.session.ID || m.session.LeaseID == "" {
+	if err := m.session.refuse(sessionID); err != nil {
 		m.mu.Unlock()
-		return fmt.Errorf("KVM_LEASE_REQUIRED: acquire a fresh control lease")
+		return err
 	}
 	leaseID := m.session.LeaseID
 	m.mu.Unlock()
 	return m.request(ctx, http.MethodPost, "/v1/session/heartbeat", map[string]any{"leaseId": leaseID}, nil)
+}
+
+// wakePC asks the stick for a wake-up key press. False: the PC does not take one now.
+func (m *physicalKVMManager) wakePC(ctx context.Context) (bool, error) {
+	var reply struct {
+		Sent bool `json:"sent"`
+	}
+	err := m.request(ctx, http.MethodPost, "/v1/wake", map[string]any{}, &reply)
+	return reply.Sent, err
 }
 
 func (m *physicalKVMManager) close(ctx context.Context) error {
@@ -648,6 +691,9 @@ func (m *physicalKVMManager) releaseAll(ctx context.Context) error {
 }
 
 func (m *physicalKVMManager) installFirmware(ctx context.Context, image []byte) (string, error) {
+	if boxLocked() {
+		return "", errBoxLocked
+	}
 	if len(image) < 64<<10 || len(image) > 4<<20 {
 		return "", fmt.Errorf("KVM_FIRMWARE_SIZE_INVALID: OTA image must be between 64 KiB and 4 MiB")
 	}
@@ -762,12 +808,19 @@ func (s *HTTPServer) handlePhysicalKVMPair(w http.ResponseWriter, r *http.Reques
 		var req struct {
 			URL   string `json:"url"`
 			Token string `json:"token"`
+			Wire  bool   `json:"wire"`
 		}
 		if json.NewDecoder(io.LimitReader(r.Body, physicalKVMMaxBody)).Decode(&req) != nil {
 			jsonError(w, http.StatusBadRequest, "invalid json body")
 			return
 		}
-		status, err := physicalKVM.pair(r.Context(), req.URL, req.Token)
+		var status physicalKVMStatus
+		var err error
+		if req.Wire {
+			status, err = physicalKVM.pairOverWire(r.Context())
+		} else {
+			status, err = physicalKVM.pair(r.Context(), req.URL, req.Token)
+		}
 		if err != nil {
 			jsonError(w, http.StatusBadRequest, err.Error())
 			return
@@ -860,6 +913,24 @@ func (s *HTTPServer) handlePhysicalKVMCapture(w http.ResponseWriter, r *http.Req
 	default:
 		jsonError(w, http.StatusMethodNotAllowed, "use GET or POST")
 	}
+}
+
+// handlePhysicalKVMView starts the PC's picture. It works without the stick.
+func (s *HTTPServer) handlePhysicalKVMView(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonError(w, http.StatusMethodNotAllowed, "use POST")
+		return
+	}
+	if err := startPhysicalKVMCapture(r.Context()); err != nil {
+		code, _, found := strings.Cut(err.Error(), ":")
+		if !found || !strings.HasPrefix(code, "KVM_") {
+			code = "KVM_VIEW_FAILED"
+		}
+		jsonReply(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "code": code, "error": err.Error()})
+		return
+	}
+	dims := captureFrameDims()
+	jsonReply(w, http.StatusOK, map[string]any{"ok": true, "width": dims.Width, "height": dims.Height})
 }
 
 func (s *HTTPServer) handlePhysicalKVMReleaseAll(w http.ResponseWriter, r *http.Request) {

@@ -1204,7 +1204,7 @@ Hard rules:
 - Never put provider credentials in `cloudMachines`, provider tags, logs,
   analytics, screenshots, crash reports, docs, or tests.
 - Managed provider credentials live only in provider secret stores or deployment
-  secrets controlled by Yaver/Simkab operators.
+  secrets controlled by Yaver operators.
 - BYO provider credentials live only in the user's local vault/account store,
   never in central Convex.
 - Test fixtures use fake providers or local httptest-style servers, not real
@@ -1672,7 +1672,7 @@ Required tests:
 
 ## Open Questions
 
-- Which account owns AWS/Azure/GCP platform resources: Yaver/Simkab platform
+- Which account owns AWS/Azure/GCP platform resources: Yaver platform
   accounts only, or also BYO provider accounts later?
 - How many free-trial machine hours should a user get before requiring payment?
 - Should trial managed inference be always-on, or only available inside guided

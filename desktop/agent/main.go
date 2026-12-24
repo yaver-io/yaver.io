@@ -4200,6 +4200,12 @@ func runServe(args []string) {
 		go relayMgr.healthCheckLoop(ctx)
 	}
 
+	if isYaverBox() {
+		go watchBox(ctx)
+		go boxScreen.follow(ctx)
+		go boxKeep.watch(ctx)
+	}
+
 	// Black box (flightrecorder.go). Deliberately recorded HERE rather than at
 	// the top of runServe: this function forks a bootstrap child, and a parent
 	// that recorded `boot` and then exited would leave a boot record with no
@@ -10996,6 +11002,10 @@ func (rm *relayManager) healthCheckLoop(ctx context.Context) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	ticker := time.NewTicker(60 * time.Second)
 	defer ticker.Stop()
+
+	if isYaverBox() {
+		go rm.followWayOut(ctx, netDefaultGateway)
+	}
 
 	// Run immediately on startup
 	rm.checkRelayHealth(client)

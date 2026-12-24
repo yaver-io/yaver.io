@@ -26,7 +26,7 @@ Primary acceptance target: satisfy the first real project consumers:
   - screwdriver project;
   - CAT Power screwdriver through BTS7960/USB companion;
   - Ender/Marlin Cartesian robot experiments;
-  - Simkab machine/robotics cells;
+  - factory machine/robotics cells;
   - Fairino-style robotic arm/cobot supervision;
   - camera/HMI observation and bounded robot/machine jobs.
 
@@ -182,7 +182,7 @@ Pi 4 USB build satisfies early supervision:
 It should not claim final motion-control quality until the Fairino backend/bridge
 is implemented and tested.
 
-### Simkab Machine / Robotics Cell
+### Factory Machine / Robotics Cell
 
 Needs:
 
@@ -715,7 +715,7 @@ The first box is useful when all of these work:
   - returns `gcode_status`;
   - captures USB camera snapshot;
   - runs a dry robot jog/program with physical power cut available.
-- Simkab machine:
+- factory machine:
   - lists two RS485 adapters by stable `/dev/serial/by-id`;
   - can sniff or scan a Modbus test device;
   - saves a wiring/profile recipe.

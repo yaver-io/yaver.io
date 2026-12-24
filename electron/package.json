@@ -1,8 +1,8 @@
 {
   "name": "yaver-gui",
   "productName": "Yaver",
-  "version": "0.1.19",
-  "description": "Desktop GUI for the Yaver web dashboard \u2014 chat, vibing, devices, and previews in a native shell.",
+  "version": "0.1.20",
+  "description": "Opens Claude, Codex and the terminal on this PC, and reaches your own PCs.",
   "main": "src/main.js",
   "author": {
     "name": "SIMKAB",
@@ -120,8 +120,8 @@
       ],
       "maintainer": "Kivan\u00e7 \u00c7akmak <kivanc.cakmak@simkab.com>",
       "vendor": "Simkab",
-      "synopsis": "Yaver desktop GUI \u2014 sign in and vibe tasks from your computer",
-      "description": "Yaver's native desktop workspace and remote development node. Includes the signed Yaver agent, task console, previews, OAuth, tray controls, and cross-device task continuity."
+      "synopsis": "Open Claude, Codex and the terminal with one press",
+      "description": "Opens Claude, Codex and the terminal on this PC, and reaches your own PCs. Includes the Yaver agent."
     },
     "deb": {
       "packageName": "yaver-desktop",

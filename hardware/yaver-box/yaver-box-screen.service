@@ -1,0 +1,15 @@
+[Unit]
+Description=Yaver Box screen and lock button
+After=NetworkManager.service yaver-box-setup.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/yaver/yaver_box_screen.py
+Restart=always
+RestartSec=2
+StateDirectory=yaver-box-lock
+StateDirectoryMode=0755
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

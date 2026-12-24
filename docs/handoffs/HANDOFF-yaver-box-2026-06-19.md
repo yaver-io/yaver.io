@@ -11,7 +11,7 @@ first real projects:
 1. `../ocpp` / Kalkan / OCPP energy metering and load-balancing.
 2. `../talos` / Talos edge (`tedge`) / JCWElec CST18D listening / Ender /
    Catpower screwdriver / robotics.
-3. Simkab robotics / machine cells / Fairino / Ender / screwdriver.
+3. Factory robotics / machine cells / Fairino / Ender / screwdriver.
 
 Important product principles from user:
 
@@ -63,7 +63,7 @@ Modified:
 - `desktop/agent/ops_box.go`
   - Added `box_profiles`, `box_profile_plan`, `box_bom`.
   - Profiles include Kalkan/OCPP, Talos screwdriver, Ender/Marlin, Fairino,
-    Simkab robotics/machine, JCWElec CST18D, Yuanhan YH8030H, robotics bench,
+    Factory robotics/machine, JCWElec CST18D, Yuanhan YH8030H, robotics bench,
     Schleuniger observe.
   - Added peer-interoperability language: Yaver-alone, Talos/tedge-alone,
     interop through explicit port ownership.
@@ -90,7 +90,7 @@ Added:
   - Existing purchased inventory and rough remaining cost estimates.
 
 - `docs/yaver-box-v0-three-project-challenge.md`
-  - First challenge: one physical RPi4 box for JCWElec, OCPP/Kalkan, and Simkab
+  - First challenge: one physical RPi4 box for JCWElec, OCPP/Kalkan, and factory
     robotics.
   - Checked Talos sources including `../talos/edge`.
   - Adds `tedge` compatibility contract.

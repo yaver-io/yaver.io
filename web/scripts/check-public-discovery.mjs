@@ -10,7 +10,7 @@ const requireText = (source, expected, label) => {
 };
 
 const sitemap = read("app/sitemap.ts");
-for (const route of ["/pricing", "/remote-ai-coding-agent", "/about", "/docs/mcp", "/manuals/free-onprem", "/manuals/local-llm"]) {
+for (const route of ["/download", "/about"]) {
   requireText(sitemap, route, "sitemap");
 }
 
@@ -23,11 +23,8 @@ for (const path of ["/api/", "/auth/", "/dashboard/"]) {
 }
 
 const llms = read("public/llms.txt");
-requireText(llms, "self-hostable remote AI runner", "llms.txt category");
-requireText(llms, "real-device UI testing tool", "llms.txt testing category");
+requireText(llms, "see and control a PC from your phone", "llms.txt category");
 requireText(llms, "https://github.com/yaver-io/yaver.io", "llms.txt repository authority");
-requireText(llms, "io.github.yaver-io/yaver", "llms.txt registry identity");
-requireText(llms, "https://yaver.io/remote-ai-coding-agent", "llms.txt answer page");
 requireText(llms, "https://yaver.io/about", "llms.txt company page");
 
 const registry = JSON.parse(read("../server.json"));

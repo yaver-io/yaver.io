@@ -186,6 +186,9 @@ func ffmpegInputArgs(device string, fps, w, h int) []string {
 }
 
 func (g *captureStreamer) start(device string, fps, w, h, quality int) error {
+	if boxLocked() {
+		return errBoxLocked
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.on {
@@ -457,6 +460,7 @@ func (s *HTTPServer) handleCaptureFrame(w http.ResponseWriter, r *http.Request) 
 		jsonError(w, http.StatusServiceUnavailable, "capture not running")
 		return
 	}
+	boxLastFrameAsked.Store(time.Now().UnixNano())
 	// Agnostic: serve whatever the card provides, including a black/dark frame.
 	f := captureStream.frame()
 	if len(f) == 0 {

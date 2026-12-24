@@ -5,31 +5,89 @@
 #include <USB.h>
 #include <USBHIDKeyboard.h>
 #include <USBHIDMouse.h>
+#include <USBHIDSystemControl.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <WiFiUdp.h>
+#include <class/hid/hid_device.h>
+#include <esp32-hal-tinyusb.h>
 #include <esp_system.h>
 #include <mbedtls/md.h>
 #include <mbedtls/sha256.h>
+#ifdef YAVER_KVM_STICKS3
+#include <M5Unified.h>
+#endif
 
 #ifndef YAVER_KVM_VERSION
 #define YAVER_KVM_VERSION "dev"
 #endif
 
-// M5Stack AtomS3U: physical button=GPIO41, RGB data=GPIO35. The released
-// firmware intentionally targets AtomS3U rather than the nonexistent
-// "M5StickS3" named in the original design note. AtomS3U has native USB OTG,
-// so it can enumerate as a real keyboard+mouse without a second MCU.
+// Two boards, one firmware. Both are ESP32-S3 with native USB OTG, so either
+// enumerates as a real keyboard+mouse without a second MCU.
+//   M5Stack AtomS3U:  button=GPIO41, RGB data=GPIO35, USB-A plug.
+//   M5Stack M5StickS3: front button and screen through M5Unified, USB-C.
+#ifdef YAVER_KVM_STICKS3
+static constexpr const char *kBoard = "m5sticks3";
+#else
+static constexpr const char *kBoard = "atoms3u";
 static constexpr uint8_t kArmButton = 41;
+static constexpr uint8_t kLedPin = 35;
+#endif
 static constexpr uint16_t kPort = 8348;
 static constexpr uint16_t kBeaconPort = 19838;
 static constexpr uint32_t kArmMs = 60000;
+static constexpr uint32_t kTrustHoldMs = 3000;
+static constexpr uint32_t kEraseHoldMs = 8000;
 static constexpr uint32_t kLeaseMaxMs = 10000;
 static constexpr uint32_t kHeartbeatGraceMs = 1500;
 static constexpr size_t kMaxTextBytes = 256;
+// BIOS keyboard polling can miss a press shorter than one poll interval.
+static constexpr uint32_t kKeyHoldMs = 30;
+static constexpr uint32_t kTypeHoldMs = 10;
+static constexpr uint32_t kTypeGapMs = 6;
+static constexpr size_t kMaxStrokes = 64;
+static constexpr uint32_t kRepeatEveryMs = 150;
+static constexpr uint32_t kRepeatMaxMs = 120000;
+static constexpr uint32_t kResumeRepeatMs = 30000;
+
+// A BIOS only listens to a "boot keyboard", and the Arduino USB library announces
+// a generic input device instead. The two hooks below (see --wrap in
+// platformio.ini) correct that: the first marks our interface as a boot keyboard,
+// the second sends the plain 8-byte keyboard report while the BIOS asks for it.
+// Windows, macOS and Linux keep using the full reports with mouse and wheel.
+static tinyusb_descriptor_cb_t hidDescriptor = nullptr;
+
+static uint16_t bootKeyboardDescriptor(uint8_t *dst, uint8_t *itf) {
+  const uint16_t length = hidDescriptor(dst, itf);
+  // dst starts with the 9-byte interface descriptor: [5] class, [6] subclass, [7] protocol.
+  if (length >= 9 && dst[1] == TUSB_DESC_INTERFACE && dst[5] == TUSB_CLASS_HID) {
+    dst[6] = HID_SUBCLASS_BOOT;
+    dst[7] = HID_ITF_PROTOCOL_KEYBOARD;
+  }
+  return length;
+}
+
+static bool hostIsBios() { return tud_hid_n_get_protocol(0) == HID_PROTOCOL_BOOT; }
+
+extern "C" {
+esp_err_t __real_tinyusb_enable_interface(tinyusb_interface_t interface, uint16_t length, tinyusb_descriptor_cb_t cb);
+esp_err_t __wrap_tinyusb_enable_interface(tinyusb_interface_t interface, uint16_t length, tinyusb_descriptor_cb_t cb) {
+  if (interface != USB_INTERFACE_HID) return __real_tinyusb_enable_interface(interface, length, cb);
+  hidDescriptor = cb;
+  return __real_tinyusb_enable_interface(interface, length, bootKeyboardDescriptor);
+}
+
+bool __real_tud_hid_n_report(uint8_t instance, uint8_t id, void const *report, uint16_t length);
+bool __wrap_tud_hid_n_report(uint8_t instance, uint8_t id, void const *report, uint16_t length) {
+  if (!hostIsBios()) return __real_tud_hid_n_report(instance, id, report, length);
+  if (id != HID_REPORT_ID_KEYBOARD) return false; // a BIOS would read a mouse report as keys
+  return __real_tud_hid_n_report(instance, 0, report, length);
+}
+}
 
 USBHIDKeyboard Keyboard;
 USBHIDMouse Mouse;
+USBHIDSystemControl PowerKeys;
 
 // USBHIDMouse is relative-only. Remote video controls produce absolute pixel
 // coordinates, so expose a second standards-compliant absolute pointer report
@@ -126,9 +184,17 @@ String wifiSSID;
 String wifiPassword;
 String leaseId;
 uint32_t armedUntil = 0;
+// Set only by holding the physical button: the paired box may then send input at
+// any time. Survives power loss, because the target PC powers this stick.
+bool boxTrusted = false;
+// Set by pressing the button while control is allowed: no input, and the box also
+// stops the picture. Survives power loss; only another press clears it.
+bool switchedOff = false;
 uint32_t leaseUntil = 0;
 uint32_t lastSequence = 0;
 bool usbMounted = false;
+bool usbAsleep = false;
+volatile bool capsLockOn = false;
 bool buttonWasDown = false;
 bool controllerPaired = false;
 String pairedControllerId;
@@ -180,7 +246,50 @@ static String sha256Hex(const uint8_t *data, size_t length) {
   return bytesHex(digest, sizeof(digest));
 }
 
+// One request at a time, from Wi-Fi (HTTP) or from the cable to the box. The
+// handlers below do not know which one it is, so both get the same checks.
+struct WireRequest {
+  bool active = false;
+  uint32_t id = 0;
+  String method, path, body, nonce, controllerId, signature;
+};
+static WireRequest wire;
+
+static String requestHeader(const char *name) {
+  if (!wire.active) return server.header(name);
+  const String key = name;
+  if (key == "X-Yaver-Nonce") return wire.nonce;
+  if (key == "X-Yaver-Controller-ID") return wire.controllerId;
+  if (key == "X-Yaver-Signature") return wire.signature;
+  return "";
+}
+
+static String requestPath() { return wire.active ? wire.path : server.uri(); }
+static bool requestHasBody() { return wire.active ? !wire.body.isEmpty() : server.hasArg("plain"); }
+static String requestBody() { return wire.active ? wire.body : (server.hasArg("plain") ? server.arg("plain") : String()); }
+
+static uint32_t crc32Of(const char *data, size_t length) {
+  uint32_t crc = 0xffffffffu;
+  for (size_t i = 0; i < length; ++i) {
+    crc ^= static_cast<uint8_t>(data[i]);
+    for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+  }
+  return crc ^ 0xffffffffu;
+}
+
+static void wireSend(char kind, uint32_t id, JsonDocument &doc) {
+  String body;
+  serializeJson(doc, body);
+  char head[32];
+  snprintf(head, sizeof(head), "Y1 %c %lu %08lx ", kind, static_cast<unsigned long>(id),
+           static_cast<unsigned long>(crc32Of(body.c_str(), body.length())));
+  Serial1.print(head);
+  Serial1.print(body);
+  Serial1.print('\n');
+}
+
 static String requestMethod() {
+  if (wire.active) return wire.method;
   switch (server.method()) {
     case HTTP_GET: return "GET";
     case HTTP_POST: return "POST";
@@ -196,10 +305,55 @@ static bool constantTimeEqual(const String &a, const String &b) {
   return diff == 0;
 }
 
+// "Keep pressing F2" while the target restarts. The target drops USB during a
+// restart, which ends the lease, so this deliberately outlives the lease. It is
+// bounded by time and by the local arm window, and any other input cancels it.
+// The target may also cut USB power, which reboots this stick. The key is kept
+// in flash only while the window is open, and is resumed once after such a boot,
+// before Wi-Fi, because the BIOS prompt is gone in seconds.
+static uint8_t repeatKey = 0;
+static uint32_t repeatUntil = 0;
+static uint32_t repeatNext = 0;
+
+static void saveRepeat(uint8_t key) {
+  prefs.begin("yaver-kvm", false);
+  if (key) prefs.putUChar("bootkey", key);
+  else prefs.remove("bootkey");
+  prefs.end();
+}
+
+static void stopRepeat() {
+  if (repeatKey) saveRepeat(0);
+  repeatKey = 0;
+  repeatUntil = 0;
+}
+
 static void releaseAll() {
   Keyboard.releaseAll();
   Mouse.release(MOUSE_ALL);
   Absolute.release();
+}
+
+// Keyboard/mouse input only. Pairing, unpairing and firmware updates always
+// need a fresh button press (armedUntil), so trust never widens to those.
+static bool inputAllowed() {
+  return !switchedOff && (beforeDeadline(armedUntil) || (boxTrusted && controllerPaired));
+}
+
+static void setSwitchedOff(bool off) {
+  switchedOff = off;
+  prefs.begin("yaver-kvm", false);
+  if (off) prefs.putBool("off", true);
+  else prefs.remove("off");
+  prefs.end();
+}
+
+static void setTrusted(bool trusted) {
+  boxTrusted = trusted;
+  prefs.begin("yaver-kvm", false);
+  if (trusted) prefs.putBool("trusted", true);
+  else prefs.remove("trusted");
+  prefs.end();
 }
 
 static void closeLease() {
@@ -212,6 +366,13 @@ static void closeLease() {
 static void reply(int status, JsonDocument &doc) {
   String body;
   serializeJson(doc, body);
+  if (wire.active) {
+    JsonDocument out;
+    out["status"] = status;
+    out["body"] = body;
+    wireSend('R', wire.id, out);
+    return;
+  }
   server.send(status, "application/json", body);
 }
 
@@ -224,16 +385,21 @@ static void errorReply(int status, const char *code, const char *message, const 
   reply(status, doc);
 }
 
+static void lockedReply() {
+  if (switchedOff) errorReply(423, "KVM_OFF", "Remote control is switched off.", "Press the stick's button to switch it on.");
+  else errorReply(423, "KVM_LOCAL_ARM_REQUIRED", "Remote input is locally locked.", "Press the stick's button to allow input for 60 seconds, or hold it for 3 seconds to always allow this box.");
+}
+
 static bool authenticatedForHash(const String &bodyHash) {
   if (bearerToken.isEmpty()) {
     errorReply(409, "KVM_NOT_COMMISSIONED", "The input bridge is not commissioned.", "Connect to its setup Wi-Fi and finish setup.");
     return false;
   }
-  const String nonce = server.header("X-Yaver-Nonce");
-  const String controllerId = server.header("X-Yaver-Controller-ID");
-  const String signature = server.header("X-Yaver-Signature");
+  const String nonce = requestHeader("X-Yaver-Nonce");
+  const String controllerId = requestHeader("X-Yaver-Controller-ID");
+  const String signature = requestHeader("X-Yaver-Signature");
   const bool nonceOK = !authNonce.isEmpty() && beforeDeadline(authNonceUntil) && constantTimeEqual(nonce, authNonce);
-  const String canonical = nonce + "\n" + controllerId + "\n" + requestMethod() + "\n" + server.uri() + "\n" + bodyHash;
+  const String canonical = nonce + "\n" + controllerId + "\n" + requestMethod() + "\n" + requestPath() + "\n" + bodyHash;
   const bool signatureOK = !controllerId.isEmpty() && constantTimeEqual(signature, tokenHMAC(canonical));
   // Consume before verdict so a valid or invalid attempt can never replay it.
   authNonce = "";
@@ -242,7 +408,7 @@ static bool authenticatedForHash(const String &bodyHash) {
     errorReply(401, "KVM_AUTH_REQUIRED", "The input bridge rejected this credential.", "Pair the bridge again from Yaver.");
     return false;
   }
-  if (!controllerPaired && server.uri() != "/v1/pair") {
+  if (!controllerPaired && requestPath() != "/v1/pair") {
     errorReply(409, "KVM_PAIR_REQUIRED", "The input bridge is not paired to a Pi controller.", "Press the AtomS3U button and pair it from Yaver.");
     return false;
   }
@@ -250,12 +416,12 @@ static bool authenticatedForHash(const String &bodyHash) {
 }
 
 static bool authenticated() {
-  const String body = server.hasArg("plain") ? server.arg("plain") : "";
+  const String body = requestBody();
   return authenticatedForHash(sha256Hex(reinterpret_cast<const uint8_t *>(body.c_str()), body.length()));
 }
 
 static bool readJSON(JsonDocument &doc) {
-  if (!server.hasArg("plain") || deserializeJson(doc, server.arg("plain"))) {
+  if (!requestHasBody() || deserializeJson(doc, requestBody())) {
     errorReply(400, "KVM_BAD_JSON", "The request body is not valid JSON.", "Retry the action.");
     return false;
   }
@@ -268,9 +434,9 @@ static bool requireReadyLease(JsonDocument &doc) {
     errorReply(409, "KVM_USB_NOT_READY", "The M5Stack is not enumerated as USB HID.", "Connect AtomS3U directly to the target PC with its USB plug.");
     return false;
   }
-  if (!beforeDeadline(armedUntil)) {
+  if (!inputAllowed()) {
     closeLease();
-    errorReply(423, "KVM_LOCAL_ARM_REQUIRED", "Remote input is locally locked.", "Press the AtomS3U button, then retry within 60 seconds.");
+    lockedReply();
     return false;
   }
   if (leaseId.isEmpty() || !beforeDeadline(leaseUntil) || String(doc["leaseId"] | "") != leaseId) {
@@ -297,7 +463,15 @@ static uint8_t namedKey(const String &name) {
   if (name == "escape" || name == "esc") return KEY_ESC;
   if (name == "tab") return KEY_TAB;
   if (name == "backspace") return KEY_BACKSPACE;
-  if (name == "delete") return KEY_DELETE;
+  if (name == "delete" || name == "del") return KEY_DELETE;
+  if (name == "insert") return KEY_INSERT;
+  if (name == "space") return ' ';
+  if (name == "altgr") return KEY_RIGHT_ALT;
+  // This keyboard library numbers plain keys as USB usage + 0x88.
+  if (name == "capslock") return 0x39 + 0x88;
+  if (name == "printscreen") return 0x46 + 0x88;
+  if (name == "pause") return 0x48 + 0x88;
+  if (name == "menu") return 0x65 + 0x88;
   if (name == "up") return KEY_UP_ARROW;
   if (name == "down") return KEY_DOWN_ARROW;
   if (name == "left") return KEY_LEFT_ARROW;
@@ -306,8 +480,55 @@ static uint8_t namedKey(const String &name) {
   if (name == "end") return KEY_END;
   if (name == "pageup") return KEY_PAGE_UP;
   if (name == "pagedown") return KEY_PAGE_DOWN;
+  if (name.length() >= 2 && name.length() <= 3 && name[0] == 'f' && isDigit(name[1]) && name[1] != '0' &&
+      (name.length() == 2 || isDigit(name[2]))) {
+    const int number = name.substring(1).toInt();
+    // KEY_F1..KEY_F12 are consecutive in USBHIDKeyboard.h.
+    return number <= 12 ? static_cast<uint8_t>(KEY_F1 + number - 1) : 0;
+  }
   if (name.length() == 1) return static_cast<uint8_t>(name[0]);
   return 0;
+}
+
+static void tapKey(uint8_t key) {
+  // press() sends nothing for a modifier alone, and Win alone opens the Start menu.
+  const bool modifier = key >= 0x80 && key < 0x88;
+  if (modifier) Keyboard.pressRaw(0xE0 + (key - 0x80));
+  else Keyboard.press(key);
+  delay(kKeyHoldMs);
+  if (modifier) Keyboard.releaseRaw(0xE0 + (key - 0x80));
+  else Keyboard.release(key);
+}
+
+// With Caps Lock on, a password would arrive with its letters swapped.
+static void setCapsLock(bool on) {
+  if (hostIsBios() || capsLockOn == on) return;
+  Keyboard.pressRaw(HID_KEY_CAPS_LOCK);
+  delay(120); // a Mac ignores a short press of this key
+  Keyboard.releaseRaw(HID_KEY_CAPS_LOCK);
+  delay(40);
+}
+
+// Physical keys, so the client can type for the keyboard layout the PC uses.
+static void typeStroke(uint8_t usage, uint8_t modifiers) {
+  for (uint8_t bit = 0; bit < 8; ++bit) {
+    if (modifiers & (1 << bit)) Keyboard.pressRaw(0xE0 + bit);
+  }
+  if (usage) Keyboard.pressRaw(usage);
+  delay(hostIsBios() ? kKeyHoldMs : kTypeHoldMs);
+  Keyboard.releaseAll();
+  delay(hostIsBios() ? kKeyHoldMs : kTypeGapMs);
+}
+
+static void pollRepeat() {
+  if (!repeatKey) return;
+  if (!beforeDeadline(repeatUntil) || !inputAllowed()) {
+    stopRepeat();
+    return;
+  }
+  if (!usbMounted || beforeDeadline(repeatNext)) return;
+  repeatNext = millis() + kRepeatEveryMs;
+  tapKey(repeatKey);
 }
 
 static bool sendKeyChord(String chord) {
@@ -317,7 +538,7 @@ static bool sendKeyChord(String chord) {
   if (chord.indexOf('+') < 0) {
     const uint8_t key = namedKey(chord);
     if (!key) return false;
-    Keyboard.write(key);
+    tapKey(key);
     return true;
   }
   uint8_t pressed = 0;
@@ -340,7 +561,7 @@ static bool sendKeyChord(String chord) {
     Keyboard.releaseAll();
     return false;
   }
-  delay(12);
+  delay(kKeyHoldMs);
   Keyboard.releaseAll();
   return true;
 }
@@ -364,7 +585,12 @@ static void writeStatus() {
 	doc["keyboardLayout"] = "us";
   doc["ip"] = WiFi.localIP().toString();
   doc["usbReady"] = usbMounted;
-  doc["armed"] = beforeDeadline(armedUntil);
+  doc["asleep"] = usbAsleep;
+  doc["bios"] = usbMounted && hostIsBios();
+  doc["armed"] = inputAllowed();
+  doc["trusted"] = boxTrusted && controllerPaired;
+  doc["board"] = kBoard;
+  doc["off"] = switchedOff;
   doc["leaseActive"] = !leaseId.isEmpty() && beforeDeadline(leaseUntil);
   doc["leaseRemainingMs"] = beforeDeadline(leaseUntil) ? leaseUntil - millis() : 0;
   reply(200, doc);
@@ -384,7 +610,7 @@ static void handlePair() {
 	JsonDocument in;
 	if (!readJSON(in)) return;
 	const String controllerId = String(in["controllerId"] | "");
-	if (controllerId.isEmpty() || controllerId.length() > 128 || controllerId != server.header("X-Yaver-Controller-ID")) {
+	if (controllerId.isEmpty() || controllerId.length() > 128 || controllerId != requestHeader("X-Yaver-Controller-ID")) {
 		errorReply(400, "KVM_CONTROLLER_ID_INVALID", "The Pi controller identity is missing or invalid.", "Enroll the Pi, then retry pairing.");
 		return;
 	}
@@ -394,6 +620,7 @@ static void handlePair() {
 	prefs.end();
 	controllerPaired = true;
 	pairedControllerId = controllerId;
+	setTrusted(false);
 	writeStatus();
 }
 
@@ -410,6 +637,7 @@ static void handleUnpair() {
 	prefs.end();
 	controllerPaired = false;
 	pairedControllerId = "";
+	setTrusted(false);
 	writeStatus();
 }
 
@@ -431,8 +659,8 @@ static void handleOpen() {
     errorReply(409, "KVM_USB_NOT_READY", "The M5Stack is not enumerated as USB HID.", "Connect AtomS3U directly to the target PC.");
     return;
   }
-  if (!beforeDeadline(armedUntil)) {
-    errorReply(423, "KVM_LOCAL_ARM_REQUIRED", "Remote input is locally locked.", "Press the AtomS3U button, then retry within 60 seconds.");
+  if (!inputAllowed()) {
+    lockedReply();
     return;
   }
   closeLease();
@@ -450,7 +678,7 @@ static void handleHeartbeat() {
   if (!authenticated()) return;
   JsonDocument in;
   if (!readJSON(in)) return;
-  if (leaseId.isEmpty() || String(in["leaseId"] | "") != leaseId || !beforeDeadline(armedUntil)) {
+  if (leaseId.isEmpty() || String(in["leaseId"] | "") != leaseId || !inputAllowed()) {
     closeLease();
     errorReply(409, "KVM_LEASE_REQUIRED", "The input lease is missing or expired.", "Acquire a new control lease.");
     return;
@@ -464,6 +692,7 @@ static void handleHeartbeat() {
 
 static void handleClose() {
   if (!authenticated()) return;
+  stopRepeat();
   closeLease();
   JsonDocument out;
   out["ok"] = true;
@@ -472,9 +701,23 @@ static void handleClose() {
 
 static void handleReleaseAll() {
   if (!authenticated()) return;
+  stopRepeat();
   closeLease();
   JsonDocument out;
   out["ok"] = true;
+  reply(200, out);
+}
+
+// Wakes a sleeping PC the way a key press on a USB keyboard does.
+static void handleWake() {
+  if (!authenticated()) return;
+  if (!inputAllowed()) {
+    lockedReply();
+    return;
+  }
+  JsonDocument out;
+  out["ok"] = true;
+  out["sent"] = usbAsleep && tud_remote_wakeup();
   reply(200, out);
 }
 
@@ -482,7 +725,15 @@ static void handleAction() {
   JsonDocument in;
   if (!requireReadyLease(in)) return;
   const String kind = String(in["kind"] | "");
-  if (kind == "text") {
+  // Ctrl+Alt+Del that restarts the PC must not cancel the key it is meant for.
+  if (!(in["keepRepeat"] | false)) stopRepeat();
+  if (hostIsBios() && (kind == "move" || kind == "click" || kind == "button" || kind == "tap" || kind == "drag" || kind == "wheel")) {
+    // A zero move is how the client stops the start-up key; that already happened.
+    if (kind != "move" || (in["dx"] | 0) || (in["dy"] | 0)) {
+      errorReply(409, "KVM_KEYS_ONLY", "The PC is in its BIOS, which only listens to keys here.", "Use the arrow keys and Enter.");
+      return;
+    }
+  } else if (kind == "text") {
     const String value = String(in["text"] | "");
     if (value.length() == 0 || value.length() > kMaxTextBytes) {
       errorReply(400, "KVM_TEXT_BOUNDS", "Text input must be 1-256 bytes.", "Send shorter text chunks.");
@@ -492,12 +743,55 @@ static void handleAction() {
       errorReply(400, "KVM_TEXT_LAYOUT_UNSUPPORTED", "USB text supports US-layout printable ASCII, tab, and newline in v0.", "Use the target PC's paste/input method for Unicode text.");
       return;
     }
+    const bool caps = capsLockOn;
+    setCapsLock(false);
     Keyboard.print(value);
+    if (caps) setCapsLock(true);
+  } else if (kind == "strokes") {
+    // [[usage, modifiers], ...]; modifiers in USB bit order, 0x40 = AltGr.
+    const JsonArrayConst strokes = in["strokes"].as<JsonArrayConst>();
+    bool valid = strokes.size() > 0 && strokes.size() <= kMaxStrokes;
+    for (JsonVariantConst stroke : strokes) {
+      const int usage = stroke[0] | -1, modifiers = stroke[1] | -1;
+      if (usage < 0 || usage > 0xA4 || modifiers < 0 || modifiers > 0xFF || (!usage && !modifiers)) valid = false;
+    }
+    if (!valid) { // checked first: half a line typed is worse than none
+      errorReply(400, "KVM_TEXT_BOUNDS", "Send 1-64 keys at a time.", "Send shorter text chunks.");
+      return;
+    }
+    const bool caps = capsLockOn;
+    setCapsLock(false);
+    for (JsonVariantConst stroke : strokes) typeStroke(stroke[0].as<uint8_t>(), stroke[1].as<uint8_t>());
+    if (caps) setCapsLock(true);
   } else if (kind == "key") {
     if (!sendKeyChord(String(in["key"] | ""))) {
       errorReply(400, "KVM_KEY_UNSUPPORTED", "That key name is not supported.", "Use a printable character or a named navigation key.");
       return;
     }
+  } else if (kind == "key_repeat") {
+    String name = String(in["key"] | "");
+    name.trim();
+    name.toLowerCase();
+    const uint8_t key = namedKey(name);
+    if (!key) {
+      errorReply(400, "KVM_KEY_UNSUPPORTED", "That key name is not supported.", "Use one named key such as f2, f12, del, or esc.");
+      return;
+    }
+    repeatKey = key;
+    saveRepeat(key);
+    repeatNext = millis();
+    repeatUntil = millis() + constrain(in["durationMs"] | 15000, 1000, static_cast<int>(kRepeatMaxMs));
+  } else if (kind == "power") {
+    // The "power" key some keyboards have. The PC decides what it does with it:
+    // usually it shuts down, or goes to sleep.
+    const String what = String(in["do"] | "");
+    if (what != "off" && what != "sleep") {
+      errorReply(400, "KVM_ACTION_UNSUPPORTED", "That power key is not supported.", "Use off or sleep.");
+      return;
+    }
+    PowerKeys.press(what == "off" ? SYSTEM_CONTROL_POWER_OFF : SYSTEM_CONTROL_STANDBY);
+    delay(kKeyHoldMs);
+    PowerKeys.release();
   } else if (kind == "move") {
     int dx = constrain(in["dx"] | 0, -127, 127);
     int dy = constrain(in["dy"] | 0, -127, 127);
@@ -506,6 +800,12 @@ static void handleAction() {
     const String button = String(in["button"] | "left");
     uint8_t value = button == "right" ? MOUSE_RIGHT : button == "middle" ? MOUSE_MIDDLE : MOUSE_LEFT;
     Mouse.click(value);
+  } else if (kind == "button") {
+    // Held until released, or until control ends (closeLease lets everything go).
+    const String button = String(in["button"] | "left");
+    const uint8_t value = button == "right" ? MOUSE_RIGHT : button == "middle" ? MOUSE_MIDDLE : MOUSE_LEFT;
+    if (in["down"] | false) Mouse.press(value);
+    else Mouse.release(value);
   } else if (kind == "tap") {
     const int width = in["width"] | 0;
     const int height = in["height"] | 0;
@@ -518,7 +818,8 @@ static void handleAction() {
     const uint16_t ax = static_cast<uint32_t>(px) * 32767U / static_cast<uint32_t>(width - 1 > 0 ? width - 1 : 1);
     const uint16_t ay = static_cast<uint32_t>(py) * 32767U / static_cast<uint32_t>(height - 1 > 0 ? height - 1 : 1);
     Absolute.moveTo(ax, ay);
-    Absolute.click(MOUSE_LEFT);
+    const String button = String(in["button"] | "left");
+    Absolute.click(button == "right" ? MOUSE_RIGHT : button == "middle" ? MOUSE_MIDDLE : MOUSE_LEFT);
   } else if (kind == "drag") {
     const int width = in["width"] | 0;
     const int height = in["height"] | 0;
@@ -537,7 +838,7 @@ static void handleAction() {
   } else if (kind == "wheel") {
     Mouse.move(0, 0, constrain(in["delta"] | 0, -127, 127));
   } else {
-    errorReply(400, "KVM_ACTION_UNSUPPORTED", "That input action is not supported.", "Use text, key, move, click, or wheel.");
+    errorReply(400, "KVM_ACTION_UNSUPPORTED", "That input action is not supported.", "Use text, strokes, key, key_repeat, power, tap, drag, move, click, button, or wheel.");
     return;
   }
   JsonDocument out;
@@ -553,6 +854,7 @@ static void saveCommissioning(const String &ssid, const String &password, const 
   prefs.putString("token", token);
   prefs.remove("paired");
   prefs.remove("controller");
+  prefs.remove("trusted");
   prefs.end();
 }
 
@@ -571,6 +873,18 @@ static void handleCommission() {
   if (!readJSON(in)) return;
   const String ssid = String(in["ssid"] | "");
   const String password = String(in["password"] | "");
+  if (wire.active && ssid.isEmpty()) {
+    // Cable only: the box carries everything, so this stick needs no Wi-Fi.
+    bearerToken = randomHex(32);
+    saveCommissioning("", "", bearerToken);
+    WiFi.mode(WIFI_OFF);
+    JsonDocument out;
+    out["ok"] = true;
+    out["deviceId"] = deviceId;
+    out["token"] = bearerToken; // once, over the cable
+    reply(200, out);
+    return;
+  }
   if (ssid.isEmpty() || ssid.length() > 32 || password.length() < 8 || password.length() > 63) {
     errorReply(400, "KVM_WIFI_INVALID", "A Wi-Fi name and an 8-63 byte WPA2 password are required.", "Enter a secured 2.4 GHz Wi-Fi network.");
     return;
@@ -663,15 +977,130 @@ static void loadConfig() {
 	bearerToken = prefs.getString("token", "");
 	controllerPaired = prefs.getBool("paired", false);
 	pairedControllerId = prefs.getString("controller", "");
+	boxTrusted = prefs.getBool("trusted", false);
+	switchedOff = prefs.getBool("off", false);
+	const uint8_t resumeKey = prefs.getUChar("bootkey", 0);
 	if (controllerPaired && pairedControllerId.isEmpty()) controllerPaired = false;
   prefs.end();
+  if (resumeKey) {
+    // Single use: a stick moved to another PC tomorrow must not press keys.
+    saveRepeat(0);
+    if (boxTrusted && controllerPaired) {
+      repeatKey = resumeKey;
+      repeatNext = millis();
+      repeatUntil = millis() + kResumeRepeatMs;
+    }
+  }
 }
 
 static void usbEvent(void *, esp_event_base_t, int32_t event, void *) {
-  if (event == ARDUINO_USB_STARTED_EVENT || event == ARDUINO_USB_RESUME_EVENT) usbMounted = true;
+  if (event == ARDUINO_USB_STARTED_EVENT || event == ARDUINO_USB_RESUME_EVENT) {
+    usbMounted = true;
+    usbAsleep = false;
+  }
   if (event == ARDUINO_USB_STOPPED_EVENT || event == ARDUINO_USB_SUSPEND_EVENT) {
     usbMounted = false;
+    capsLockOn = false; // the PC tells it again when it is back
+    usbAsleep = event == ARDUINO_USB_SUSPEND_EVENT;
     closeLease();
+  }
+}
+
+static void ledEvent(void *, esp_event_base_t, int32_t, void *data) {
+  const uint8_t leds = static_cast<arduino_usb_hid_keyboard_event_data_t *>(data)->leds;
+  if (!hostIsBios()) capsLockOn = leds & LED_CAPSLOCK;
+}
+
+static void wireBegin() {
+#ifdef YAVER_KVM_STICKS3
+  const int rx = M5.getPin(m5::pin_name_t::port_a_scl);
+  const int tx = M5.getPin(m5::pin_name_t::port_a_sda);
+#else
+  const int rx = 1; // white Grove wire
+  const int tx = 2; // yellow Grove wire
+#endif
+  Serial1.setRxBufferSize(4096);
+  Serial1.setTxBufferSize(4096);
+  Serial1.begin(460800, SERIAL_8N1, rx, tx);
+}
+
+static void wireHello() {
+  JsonDocument doc;
+  doc["deviceId"] = deviceId;
+  doc["version"] = YAVER_KVM_VERSION;
+  doc["board"] = kBoard;
+  doc["commissioned"] = !bearerToken.isEmpty();
+  wireSend('H', 0, doc);
+}
+
+static void wireDispatch() {
+  static const struct {
+    const char *method;
+    const char *path;
+    void (*handler)();
+  } routes[] = {
+      {"POST", "/v1/commission", handleCommission},
+      {"GET", "/v1/challenge", handleChallenge},
+      {"GET", "/v1/status", handleStatus},
+      {"POST", "/v1/pair", handlePair},
+      {"POST", "/v1/unpair", handleUnpair},
+      {"POST", "/v1/session/open", handleOpen},
+      {"POST", "/v1/session/heartbeat", handleHeartbeat},
+      {"POST", "/v1/session/close", handleClose},
+      {"POST", "/v1/release-all", handleReleaseAll},
+      {"POST", "/v1/wake", handleWake},
+      {"POST", "/v1/action", handleAction},
+  };
+  for (const auto &route : routes) {
+    if (wire.method == route.method && wire.path == route.path) {
+      route.handler();
+      return;
+    }
+  }
+  errorReply(404, "KVM_ROUTE_NOT_FOUND", "Unknown bridge route.", "Update Yaver and the stick firmware together.");
+}
+
+static void wireLine(const String &line) {
+  // Y1 Q <id> <crc> <json>; anything else is noise.
+  if (!line.startsWith("Y1 Q ")) return;
+  const int idEnd = line.indexOf(' ', 5);
+  if (idEnd < 0 || line.length() < static_cast<size_t>(idEnd) + 11 || line[idEnd + 9] != ' ') return;
+  const char *json = line.c_str() + idEnd + 10;
+  const size_t length = line.length() - idEnd - 10;
+  if (strtoul(line.substring(idEnd + 1, idEnd + 9).c_str(), nullptr, 16) != crc32Of(json, length)) return;
+  JsonDocument doc;
+  if (deserializeJson(doc, json, length)) return;
+  wire.active = true;
+  wire.id = strtoul(line.substring(5, idEnd).c_str(), nullptr, 10);
+  wire.method = String(doc["method"] | "");
+  wire.path = String(doc["path"] | "");
+  wire.body = String(doc["body"] | "");
+  wire.nonce = String(doc["headers"]["X-Yaver-Nonce"] | "");
+  wire.controllerId = String(doc["headers"]["X-Yaver-Controller-ID"] | "");
+  wire.signature = String(doc["headers"]["X-Yaver-Signature"] | "");
+  wireDispatch();
+  wire = WireRequest();
+}
+
+static void pollWire() {
+  static String line;
+  static bool skip = false;
+  static uint32_t nextHello = 0;
+  while (Serial1.available()) {
+    const char c = static_cast<char>(Serial1.read());
+    if (c == '\n') {
+      if (!skip) wireLine(line);
+      line = "";
+      skip = false;
+    } else if (line.length() >= 4000) {
+      skip = true;
+    } else if (!skip && c != '\r') {
+      line += c;
+    }
+  }
+  if (!beforeDeadline(nextHello)) {
+    nextHello = millis() + 1000;
+    wireHello();
   }
 }
 
@@ -686,7 +1115,9 @@ static void sendBeacon() {
 	doc["pairingState"] = controllerPaired ? "paired" : "unpaired";
 	doc["keyboardLayout"] = "us";
   doc["usbReady"] = usbMounted;
-  doc["armed"] = beforeDeadline(armedUntil);
+  doc["armed"] = inputAllowed();
+  doc["trusted"] = boxTrusted && controllerPaired;
+  doc["board"] = kBoard;
   String body;
   serializeJson(doc, body);
   beacon.beginPacket(IPAddress(255, 255, 255, 255), kBeaconPort);
@@ -699,15 +1130,27 @@ void setup() {
   char deviceBuffer[20];
   snprintf(deviceBuffer, sizeof(deviceBuffer), "m5-%012llx", static_cast<unsigned long long>(ESP.getEfuseMac() & 0xffffffffffffULL));
   deviceId = deviceBuffer;
+#ifdef YAVER_KVM_STICKS3
+  auto config = M5.config();
+  config.internal_mic = false;
+  config.internal_spk = false;
+  M5.begin(config);
+  M5.Display.setRotation(0);
+#else
   pinMode(kArmButton, INPUT_PULLUP);
+#endif
   USB.onEvent(usbEvent);
   Mouse.begin();
+  Keyboard.onEvent(ARDUINO_USB_HID_KEYBOARD_LED_EVENT, ledEvent);
   Keyboard.begin();
   Absolute.begin();
+  PowerKeys.begin();
   USB.productName("Yaver Physical KVM");
   USB.manufacturerName("Yaver");
+  USB.usbAttributes(TUSB_DESC_CONFIG_ATT_SELF_POWERED | TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP);
   USB.begin();
   loadConfig();
+  wireBegin();
 
   const char *headers[] = {"X-Yaver-Nonce", "X-Yaver-Controller-ID", "X-Yaver-Signature", "X-Yaver-SHA256", "X-Yaver-HMAC"};
   server.collectHeaders(headers, 5);
@@ -720,31 +1163,97 @@ void setup() {
   server.on("/v1/session/heartbeat", HTTP_POST, handleHeartbeat);
   server.on("/v1/session/close", HTTP_POST, handleClose);
   server.on("/v1/release-all", HTTP_POST, handleReleaseAll);
+  server.on("/v1/wake", HTTP_POST, handleWake);
   server.on("/v1/action", HTTP_POST, handleAction);
   server.on("/v1/firmware", HTTP_POST, handleFirmwareComplete, handleFirmwareUpload);
   server.onNotFound([]() { errorReply(404, "KVM_ROUTE_NOT_FOUND", "Unknown bridge route.", "Update Yaver and the M5Stack firmware together."); });
 
   if (bearerToken.isEmpty()) {
     startSetupAP();
-  } else {
+  } else if (!wifiSSID.isEmpty()) {
     WiFi.mode(WIFI_STA);
     WiFi.begin(wifiSSID.c_str(), wifiPassword.c_str());
     const uint32_t deadline = millis() + 15000;
-    while (WiFi.status() != WL_CONNECTED && beforeDeadline(deadline)) delay(100);
+    while (WiFi.status() != WL_CONNECTED && beforeDeadline(deadline)) {
+      pollRepeat();
+      pollWire();
+      delay(5);
+    }
   }
   server.begin();
 }
 
+static bool buttonDown() {
+#ifdef YAVER_KVM_STICKS3
+  M5.update();
+  return M5.BtnA.isPressed();
+#else
+  // The contact bounces, and one press must never count as two.
+  static bool raw = false, stable = false;
+  static uint32_t changedAt = 0;
+  const bool now = digitalRead(kArmButton) == LOW;
+  if (now != raw) {
+    raw = now;
+    changedAt = millis();
+  }
+  if (millis() - changedAt >= 30) stable = raw;
+  return stable;
+#endif
+}
+
+// 0 locked, 1 allowed for 60 s, 2 always allowed for the paired box, 3 in use, 4 off.
+static void showState() {
+  static int shown = -1;
+  const int state = switchedOff ? 4 : !leaseId.isEmpty() ? 3 : (boxTrusted && controllerPaired) ? 2 : beforeDeadline(armedUntil) ? 1 : 0;
+  if (state == shown) return;
+  shown = state;
+#ifdef YAVER_KVM_STICKS3
+  static const char *lines[] = {"Locked", "Allowed\n60 sec", "Always\nallowed", "In use", "Off"};
+  static const uint16_t colors[] = {TFT_BLACK, TFT_ORANGE, TFT_BLUE, TFT_RED, TFT_BLACK};
+  M5.Display.fillScreen(colors[state]);
+  M5.Display.setTextColor(TFT_WHITE, colors[state]);
+  M5.Display.setTextSize(2);
+  M5.Display.setCursor(0, 20);
+  M5.Display.println("Yaver");
+  M5.Display.println();
+  M5.Display.println(lines[state]);
+  if (bearerToken.isEmpty()) M5.Display.println("\nSetup");
+#else
+  static const uint8_t rgb[][3] = {{0, 0, 0}, {40, 20, 0}, {0, 0, 40}, {40, 0, 0}, {0, 0, 0}};
+  neopixelWrite(kLedPin, rgb[state][0], rgb[state][1], rgb[state][2]);
+#endif
+}
+
 void loop() {
   server.handleClient();
-  const bool down = digitalRead(kArmButton) == LOW;
+  pollWire();
+  const bool down = buttonDown();
   static uint32_t buttonDownAt = 0;
+  static bool pressStopped = false;
   if (down && !buttonWasDown) {
     buttonDownAt = millis();
-    armedUntil = millis() + kArmMs;
+    pressStopped = controllerPaired && inputAllowed();
+    if (pressStopped) { // at once, not on release
+      stopRepeat();
+      closeLease();
+      armedUntil = 0;
+      setSwitchedOff(true);
+    }
   }
-  if (!down && buttonWasDown) buttonDownAt = 0;
-  if (down && buttonDownAt && millis() - buttonDownAt > 8000) {
+  if (!down && buttonWasDown) {
+    // Decided on release, so an 8 s erase never also changes trust.
+    if (buttonDownAt && millis() - buttonDownAt >= kTrustHoldMs && controllerPaired) {
+      // Held while always allowed: forget that. Held otherwise: always allow.
+      const bool trust = !(pressStopped && boxTrusted);
+      setTrusted(trust);
+      setSwitchedOff(false);
+    } else if (!pressStopped) {
+      setSwitchedOff(false);
+      armedUntil = millis() + kArmMs;
+    }
+    buttonDownAt = 0;
+  }
+  if (down && buttonDownAt && millis() - buttonDownAt > kEraseHoldMs) {
     closeLease();
     prefs.begin("yaver-kvm", false);
     prefs.clear();
@@ -753,7 +1262,9 @@ void loop() {
     ESP.restart();
   }
   buttonWasDown = down;
-  if (!leaseId.isEmpty() && (!beforeDeadline(leaseUntil + kHeartbeatGraceMs) || !beforeDeadline(armedUntil))) closeLease();
+  if (!leaseId.isEmpty() && (!beforeDeadline(leaseUntil + kHeartbeatGraceMs) || !inputAllowed())) closeLease();
+  pollRepeat();
+  showState();
   static uint32_t lastBeacon = 0;
   if (millis() - lastBeacon > 2000) {
     lastBeacon = millis();

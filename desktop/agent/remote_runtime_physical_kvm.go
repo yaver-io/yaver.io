@@ -8,6 +8,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image/jpeg"
 	"image/png"
@@ -67,7 +68,7 @@ func probePhysicalPCKVMTarget() RemoteRuntimeTarget {
 			target.Reason = "Connect the M5Stack USB HID cable directly to the target PC."
 		}
 	} else if !status.Armed {
-		target.Reason = "View is ready. Press the M5Stack button to arm keyboard/mouse control for 60 seconds."
+		target.Reason = "View is ready. Press the M5Stack button to allow keyboard/mouse control for 60 seconds, or hold it for 3 seconds to always allow this box."
 	}
 	return target
 }
@@ -87,27 +88,58 @@ func (physicalPCKVMTarget) Attach(ctx context.Context) (string, error) {
 	if !status.USBReady {
 		return "", fmt.Errorf("KVM_USB_NOT_READY: connect the M5Stack directly to the target PC")
 	}
+	if err := startPhysicalKVMCapture(ctx); err != nil {
+		return "", err
+	}
+	return status.DeviceID, nil
+}
+
+var errPhysicalKVMOff = errors.New("KVM_OFF: remote control is switched off on the USB stick; press its button to switch it on")
+
+// stopCaptureWhenSwitchedOff ends the picture when somebody at the PC presses
+// the stick's button. It lives as long as the capture does.
+func stopCaptureWhenSwitchedOff(every time.Duration) {
+	for captureStream.running() {
+		time.Sleep(every)
+		if physicalKVM.switchedOff(context.Background()) {
+			captureStream.stop()
+			return
+		}
+	}
+}
+
+// startPhysicalKVMCapture opens the selected card and waits for a real frame.
+// It never needs the input bridge: a PC's screen stays viewable while the USB
+// stick is missing, unpaired, or locked.
+func startPhysicalKVMCapture(ctx context.Context) error {
+	if boxLocked() {
+		return errBoxLocked
+	}
+	if physicalKVM.switchedOff(ctx) {
+		return errPhysicalKVMOff
+	}
 	if !captureStream.running() {
 		device, err := physicalKVM.selectedCaptureDevice()
 		if err != nil {
-			return "", err
+			return err
 		}
 		if err := captureStream.start(device, 10, 1280, 720, 7); err != nil {
-			return "", fmt.Errorf("KVM_CAPTURE_START_FAILED: %w", err)
+			return fmt.Errorf("KVM_CAPTURE_START_FAILED: %w", err)
 		}
+		go stopCaptureWhenSwitchedOff(2 * time.Second)
 	}
 	deadline := time.Now().Add(4 * time.Second)
 	for time.Now().Before(deadline) {
 		if len(captureStream.frame()) > 0 {
-			return status.DeviceID, nil
+			return nil
 		}
 		select {
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return ctx.Err()
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	return "", fmt.Errorf("KVM_CAPTURE_NO_FRAME: capture opened but no freshly decoded HDMI frame arrived")
+	return fmt.Errorf("KVM_CAPTURE_NO_FRAME: capture opened but no freshly decoded HDMI frame arrived")
 }
 
 func (physicalPCKVMTarget) Tap(ctx context.Context, _ string, x, y int) error {

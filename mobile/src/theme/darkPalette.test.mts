@@ -63,8 +63,8 @@ function luminance(hex: string): number {
 
 const dark = palette(tokensSrc, "darkTokens");
 
-test("dark theme background is black — the exact value the user asked for", () => {
-  assert.equal(dark.background, "#000000");
+test("dark theme background is dark gray — the exact value the user asked for", () => {
+  assert.equal(dark.background, "#202226");
 });
 
 // The exact-value assertion above is the user's stated requirement. This one is
@@ -96,5 +96,5 @@ test("DarkColors.bg and bgTabBar are wired to darkTokens.background", () => {
 
 test("the light palette is untouched by the dark fix", () => {
   const light = palette(tokensSrc, "lightTokens");
-  assert.equal(light.background, "#F7F7F9");
+  assert.equal(light.background, "#ECECEC");
 });

@@ -24,7 +24,7 @@ func grayImage(c uint8) image.Image {
 }
 
 // TestScreenlogIndexFlushesOnFirstKeptFrame is the regression for the bug that
-// left ahmet's box with jpgs on disk but an empty index.json frames[] (so the
+// left a box with jpgs on disk but an empty index.json frames[] (so the
 // scrubber showed 0 frames): the index must be persisted on the FIRST kept
 // frame, not only after screenlogSaveEvery frames or a clean stop.
 func TestScreenlogIndexFlushesOnFirstKeptFrame(t *testing.T) {

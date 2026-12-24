@@ -53,31 +53,28 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
 
 @layer base {
   :root {
-    /* Warm neutral ramp. Position-semantic: low index = foreground
-       (strong text), high index = background. Light mode mirrors the
-       dark inversion — the page (950) is a warm off-white and cards
-       (900) are pure white so they separate cleanly. Pure #000/#FFF
-       are intentionally avoided (harsh on warm off-white). */
-    --surface-50: 33 33 31;       /* strongest text */
-    --surface-100: 44 44 42;      /* #2C2C2A — headings / primary text */
-    --surface-200: 64 63 59;      /* body text (≈7:1 on white) */
-    --surface-300: 95 94 90;      /* #5F5E5A — secondary text */
-    --surface-400: 136 135 128;   /* #888780 — tertiary / placeholder */
-    --surface-500: 160 158 149;   /* muted icon */
-    --surface-600: 184 182 172;   /* faint */
-    --surface-700: 209 206 196;   /* strong border / input border */
-    --surface-800: 226 224 214;   /* card border (≈ rgba(0,0,0,0.08)) */
-    --surface-850: 238 236 228;   /* recessed / secondary surface */
-    --surface-900: 255 255 255;   /* card / primary surface */
-    --surface-950: 247 246 242;   /* #F7F6F2 — page background */
+    /* The gray of a BIOS setup screen, #D3D3D3 (950). Low index = strong text,
+       900 = the lighter gray for cards and every second band. */
+    --surface-50: 23 26 46;
+    --surface-100: 30 33 52;
+    --surface-200: 48 52 68;
+    --surface-300: 60 64 82;
+    --surface-400: 74 78 94;
+    --surface-500: 86 88 98;
+    --surface-600: 150 150 150;
+    --surface-700: 169 169 169;
+    --surface-800: 186 186 186;
+    --surface-850: 224 224 224;
+    --surface-900: 236 236 236;
+    --surface-950: 211 211 211;
     --selection-bg: rgba(0, 0, 0, 0.08);
 
     /* Semantic tokens — light. <fg> = solid badge text on solid bg.
        <soft> = pill/banner background. <soft-fg> = text on soft bg. */
-    --brand: 110 86 246;          /* #6E56F6 */
+    --brand: 42 63 208;           /* #2A3FD0 */
     --brand-fg: 255 255 255;
-    --brand-soft: 237 233 254;    /* #EDE9FE */
-    --brand-soft-fg: 76 53 197;   /* #4C35C5 */
+    --brand-soft: 230 232 252;    /* #E6E8FC */
+    --brand-soft-fg: 34 51 173;   /* #2233AD */
     --success: 22 163 74;         /* #16A34A */
     --success-fg: 255 255 255;
     --success-soft: 220 252 231;  /* #DCFCE7 */
@@ -101,29 +98,28 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
   }
 
   .dark {
-    /* Neutral grays — no blue/slate tint. Top of scale is light text,
-       bottom is near-black background. */
-    --surface-50: 245 245 245;
-    --surface-100: 229 229 229;
-    --surface-200: 212 212 212;
-    --surface-300: 163 163 163;
-    --surface-400: 115 115 115;
-    --surface-500: 82 82 82;
-    --surface-600: 64 64 64;
-    --surface-700: 38 38 38;
-    --surface-800: 28 28 28;
-    --surface-850: 22 22 22;
-    --surface-900: 16 16 16;
-    --surface-950: 9 9 9;
+    /* Dark gray, not black. Top of scale is light text, bottom is the page. */
+    --surface-50: 246 247 249;
+    --surface-100: 232 234 238;
+    --surface-200: 215 218 224;
+    --surface-300: 192 197 206;
+    --surface-400: 163 169 180;
+    --surface-500: 125 132 144;
+    --surface-600: 91 97 108;
+    --surface-700: 70 75 84;
+    --surface-800: 55 59 66;
+    --surface-850: 47 50 57;
+    --surface-900: 40 43 48;      /* #282B30 */
+    --surface-950: 32 34 38;      /* #202226 */
     --selection-bg: rgba(160, 160, 160, 0.28);
 
     /* Semantic tokens — dark. Solid stays the same hue but slightly
        lighter; soft variants use translucent overlays so they blend
        with the dark surface stack. */
-    --brand: 124 102 255;         /* #7C66FF */
+    --brand: 74 97 232;           /* #4A61E8 */
     --brand-fg: 255 255 255;
-    --brand-soft: 41 32 92;       /* approx rgba(124,102,255,0.16) on #0a0a0a */
-    --brand-soft-fg: 196 184 255;
+    --brand-soft: 44 54 102;
+    --brand-soft-fg: 184 190 255;
     --success: 34 197 94;         /* #22C55E */
     --success-fg: 5 30 12;
     --success-soft: 17 49 27;
@@ -223,7 +219,7 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center rounded-lg bg-surface-50 px-6 py-3 text-sm font-medium text-surface-950 transition-all duration-150 hover:bg-surface-100 focus:outline-none focus:ring-2 focus:ring-surface-400;
+    @apply inline-flex items-center justify-center rounded-full bg-brand px-6 py-3 text-base font-semibold text-brand-fg transition-all duration-150 hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2;
   }
 
   .btn-secondary {
@@ -285,3 +281,55 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
   0%   { transform: translateX(0); }
   100% { transform: translateX(400%); }
 }
+
+/* Front page: blue and gray bands, each section in its own colour. Nothing
+   fades or moves while you scroll. Everything inside a band takes its colours
+   from these four values. */
+.tone-stage section[data-tone],
+.tone-dots {
+  --ink: 23 26 46;
+  --paper: 211 211 211;
+  --accent: 42 63 208;
+  --accent-ink: 255 255 255;
+}
+.tone-stage section[data-tone="blue"],
+.tone-dots[data-tone="blue"] {
+  --ink: 255 255 255;
+  --paper: 42 63 208;
+  --accent: 211 211 211;
+  --accent-ink: 23 26 46;
+}
+.tone-stage section[data-tone] { background-color: rgb(var(--paper)); color: rgb(var(--ink)); }
+.tone-soft { opacity: 0.8; }
+.tone-rule { border-color: rgb(var(--ink) / 0.22); }
+.tone-btn,
+.tone-btn-line {
+  display: inline-block;
+  border-radius: 9999px;
+  border: 2px solid rgb(var(--accent));
+  padding: 0.8rem 1.75rem;
+  font-weight: 600;
+}
+.tone-btn { background-color: rgb(var(--accent)); color: rgb(var(--accent-ink)); }
+.tone-btn:hover { background-color: rgb(var(--ink)); border-color: rgb(var(--ink)); color: rgb(var(--paper)); }
+.tone-btn-line { border-color: rgb(var(--ink) / 0.6); }
+.tone-btn-line:hover { border-color: rgb(var(--ink)); }
+.tone-btn:focus-visible,
+.tone-btn-line:focus-visible,
+.tone-dots a:focus-visible { outline: 3px solid rgb(var(--ink)); outline-offset: 3px; }
+.tone-num { color: rgb(var(--ink) / 0.35); }
+
+/* Dots on the right: where you are, and one click to any part. They take the
+   text colour of the band behind them. */
+.tone-dots { display: none; }
+@media (min-width: 768px) {
+  .tone-dots { position: fixed; right: 1.25rem; top: 50%; z-index: 30; display: flex; flex-direction: column; gap: 0.25rem; transform: translateY(-50%); }
+  .tone-dots a { display: flex; height: 1.5rem; width: 1.5rem; align-items: center; justify-content: center; border-radius: 9999px; }
+  .tone-dots a::before { content: ""; height: 0.5rem; width: 0.5rem; border-radius: 9999px; background: rgb(var(--ink) / 0.3); }
+  .tone-dots a:hover::before { background: rgb(var(--ink) / 0.7); }
+  .tone-dots a[aria-current]::before { background: rgb(var(--ink)); transform: scale(1.5); }
+}
+.tone-faq summary { cursor: pointer; list-style: none; }
+.tone-faq summary::-webkit-details-marker { display: none; }
+.tone-faq summary::after { content: "+"; float: right; font-weight: 400; opacity: 0.6; }
+.tone-faq details[open] summary::after { content: "–"; }

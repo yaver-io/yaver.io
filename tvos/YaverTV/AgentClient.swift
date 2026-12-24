@@ -1632,6 +1632,12 @@ actor AgentClient {
         try await request("GET", path: "/capture/frame.jpg", failure: "capture frame unavailable")
     }
 
+    /// The PC routes of a Yaver Box (see BoxLiveClient.swift) use the same
+    /// authenticated request path as everything else here.
+    func boxRequest(_ method: String, path: String, jsonBody: [String: Any]? = nil) async throws -> Data {
+        try await request(method, path: path, jsonBody: jsonBody, failure: "The box didn't answer. Check its power and Wi-Fi.")
+    }
+
     private func request(_ method: String, path: String, jsonBody: [String: Any]? = nil, failure: String) async throws -> Data {
         let body = try jsonBody.map { try JSONSerialization.data(withJSONObject: $0) }
 
