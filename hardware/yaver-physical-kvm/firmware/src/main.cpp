@@ -145,6 +145,9 @@ uint32_t armedUntil = 0;
 // Set only by holding the physical button: the paired box may then send input at
 // any time. Survives power loss, because the target PC powers this stick.
 bool boxTrusted = false;
+// Set by pressing the button while control is allowed: no input, and the box also
+// stops the picture. Survives power loss; only another press clears it.
+bool switchedOff = false;
 uint32_t leaseUntil = 0;
 uint32_t lastSequence = 0;
 bool usbMounted = false;
@@ -290,7 +293,15 @@ static void releaseAll() {
 // Keyboard/mouse input only. Pairing, unpairing and firmware updates always
 // need a fresh button press (armedUntil), so trust never widens to those.
 static bool inputAllowed() {
-  return beforeDeadline(armedUntil) || (boxTrusted && controllerPaired);
+  return !switchedOff && (beforeDeadline(armedUntil) || (boxTrusted && controllerPaired));
+}
+
+static void setSwitchedOff(bool off) {
+  switchedOff = off;
+  prefs.begin("yaver-kvm", false);
+  if (off) prefs.putBool("off", true);
+  else prefs.remove("off");
+  prefs.end();
 }
 
 static void setTrusted(bool trusted) {
@@ -328,6 +339,11 @@ static void errorReply(int status, const char *code, const char *message, const 
   doc["error"] = message;
   if (remedy && remedy[0]) doc["remedy"] = remedy;
   reply(status, doc);
+}
+
+static void lockedReply() {
+  if (switchedOff) errorReply(423, "KVM_OFF", "Remote control is switched off.", "Press the stick's button to switch it on.");
+  else errorReply(423, "KVM_LOCAL_ARM_REQUIRED", "Remote input is locally locked.", "Press the stick's button to allow input for 60 seconds, or hold it for 3 seconds to always allow this box.");
 }
 
 static bool authenticatedForHash(const String &bodyHash) {
@@ -376,7 +392,7 @@ static bool requireReadyLease(JsonDocument &doc) {
   }
   if (!inputAllowed()) {
     closeLease();
-    errorReply(423, "KVM_LOCAL_ARM_REQUIRED", "Remote input is locally locked.", "Press the stick's button to allow input for 60 seconds, or hold it for 3 seconds to always allow this box.");
+    lockedReply();
     return false;
   }
   if (leaseId.isEmpty() || !beforeDeadline(leaseUntil) || String(doc["leaseId"] | "") != leaseId) {
@@ -498,6 +514,7 @@ static void writeStatus() {
   doc["armed"] = inputAllowed();
   doc["trusted"] = boxTrusted && controllerPaired;
   doc["board"] = kBoard;
+  doc["off"] = switchedOff;
   doc["leaseActive"] = !leaseId.isEmpty() && beforeDeadline(leaseUntil);
   doc["leaseRemainingMs"] = beforeDeadline(leaseUntil) ? leaseUntil - millis() : 0;
   reply(200, doc);
@@ -567,7 +584,7 @@ static void handleOpen() {
     return;
   }
   if (!inputAllowed()) {
-    errorReply(423, "KVM_LOCAL_ARM_REQUIRED", "Remote input is locally locked.", "Press the AtomS3U button, then retry within 60 seconds.");
+    lockedReply();
     return;
   }
   closeLease();
@@ -830,6 +847,7 @@ static void loadConfig() {
 	controllerPaired = prefs.getBool("paired", false);
 	pairedControllerId = prefs.getString("controller", "");
 	boxTrusted = prefs.getBool("trusted", false);
+	switchedOff = prefs.getBool("off", false);
 	const uint8_t resumeKey = prefs.getUChar("bootkey", 0);
 	if (controllerPaired && pairedControllerId.isEmpty()) controllerPaired = false;
   prefs.end();
@@ -1024,19 +1042,28 @@ static bool buttonDown() {
   M5.update();
   return M5.BtnA.isPressed();
 #else
-  return digitalRead(kArmButton) == LOW;
+  // The contact bounces, and one press must never count as two.
+  static bool raw = false, stable = false;
+  static uint32_t changedAt = 0;
+  const bool now = digitalRead(kArmButton) == LOW;
+  if (now != raw) {
+    raw = now;
+    changedAt = millis();
+  }
+  if (millis() - changedAt >= 30) stable = raw;
+  return stable;
 #endif
 }
 
-// 0 locked, 1 allowed for 60 s, 2 always allowed for the paired box, 3 in use.
+// 0 locked, 1 allowed for 60 s, 2 always allowed for the paired box, 3 in use, 4 off.
 static void showState() {
   static int shown = -1;
-  const int state = !leaseId.isEmpty() ? 3 : (boxTrusted && controllerPaired) ? 2 : beforeDeadline(armedUntil) ? 1 : 0;
+  const int state = switchedOff ? 4 : !leaseId.isEmpty() ? 3 : (boxTrusted && controllerPaired) ? 2 : beforeDeadline(armedUntil) ? 1 : 0;
   if (state == shown) return;
   shown = state;
 #ifdef YAVER_KVM_STICKS3
-  static const char *lines[] = {"Locked", "Allowed\n60 sec", "Always\nallowed", "In use"};
-  static const uint16_t colors[] = {TFT_BLACK, TFT_ORANGE, TFT_BLUE, TFT_RED};
+  static const char *lines[] = {"Locked", "Allowed\n60 sec", "Always\nallowed", "In use", "Off"};
+  static const uint16_t colors[] = {TFT_BLACK, TFT_ORANGE, TFT_BLUE, TFT_RED, TFT_BLACK};
   M5.Display.fillScreen(colors[state]);
   M5.Display.setTextColor(TFT_WHITE, colors[state]);
   M5.Display.setTextSize(2);
@@ -1046,7 +1073,7 @@ static void showState() {
   M5.Display.println(lines[state]);
   if (bearerToken.isEmpty()) M5.Display.println("\nSetup");
 #else
-  static const uint8_t rgb[][3] = {{0, 0, 0}, {40, 20, 0}, {0, 0, 40}, {40, 0, 0}};
+  static const uint8_t rgb[][3] = {{0, 0, 0}, {40, 20, 0}, {0, 0, 40}, {40, 0, 0}, {0, 0, 0}};
   neopixelWrite(kLedPin, rgb[state][0], rgb[state][1], rgb[state][2]);
 #endif
 }
@@ -1056,20 +1083,27 @@ void loop() {
   pollWire();
   const bool down = buttonDown();
   static uint32_t buttonDownAt = 0;
+  static bool pressStopped = false;
   if (down && !buttonWasDown) {
     buttonDownAt = millis();
-    armedUntil = millis() + kArmMs;
+    pressStopped = controllerPaired && inputAllowed();
+    if (pressStopped) { // at once, not on release
+      stopRepeat();
+      closeLease();
+      armedUntil = 0;
+      setSwitchedOff(true);
+    }
   }
   if (!down && buttonWasDown) {
     // Decided on release, so an 8 s erase never also changes trust.
     if (buttonDownAt && millis() - buttonDownAt >= kTrustHoldMs && controllerPaired) {
-      const bool trust = !boxTrusted;
-      closeLease();
-      if (!trust) {
-        stopRepeat();
-        armedUntil = millis(); // removing trust locks at once
-      }
+      // Held while always allowed: forget that. Held otherwise: always allow.
+      const bool trust = !(pressStopped && boxTrusted);
       setTrusted(trust);
+      setSwitchedOff(false);
+    } else if (!pressStopped) {
+      setSwitchedOff(false);
+      armedUntil = millis() + kArmMs;
     }
     buttonDownAt = 0;
   }

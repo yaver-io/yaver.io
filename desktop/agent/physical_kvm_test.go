@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -200,5 +202,39 @@ func TestPhysicalKVMViewNeedsNoInputBridge(t *testing.T) {
 	(&HTTPServer{}).handlePhysicalKVMView(w, httptest.NewRequest(http.MethodPost, "/kvm/view", nil))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"width":1280`) {
 		t.Fatalf("view without a paired stick = %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestSwitchedOffStickEndsThePicture(t *testing.T) {
+	old := physicalKVM
+	defer func() { physicalKVM = old; captureStream.stop() }()
+	token := strings.Repeat("ab", 32)
+	off := true
+	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/challenge" {
+			_, _ = w.Write([]byte(`{"nonce":"` + strings.Repeat("n", 32) + `"}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "protocol": physicalKVMProtocol, "off": off})
+	}))
+	defer bridge.Close()
+	physicalKVM = newPhysicalKVMManager()
+	physicalKVM.loaded = true
+	physicalKVM.binding = &physicalKVMBinding{URL: bridge.URL, Token: token, ControllerID: "box"}
+	physicalKVM.client = bridge.Client()
+
+	if err := startPhysicalKVMCapture(context.Background()); !errors.Is(err, errPhysicalKVMOff) {
+		t.Fatalf("picture started while switched off: %v", err)
+	}
+	captureStream.mu.Lock()
+	captureStream.on = true
+	captureStream.mu.Unlock()
+	stopCaptureWhenSwitchedOff(time.Millisecond)
+	if captureStream.running() {
+		t.Fatal("picture kept running after the stick was switched off")
+	}
+	off = false
+	if physicalKVM.switchedOff(context.Background()) {
+		t.Fatal("still off after it was switched on")
 	}
 }

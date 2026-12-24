@@ -110,6 +110,7 @@ type physicalKVMStatus struct {
 	KeyboardLayout   string `json:"keyboardLayout,omitempty"`
 	USBReady         bool   `json:"usbReady"`
 	Armed            bool   `json:"armed"`
+	Off              bool   `json:"off,omitempty"`
 	LeaseActive      bool   `json:"leaseActive"`
 	LeaseRemainingMS uint32 `json:"leaseRemainingMs,omitempty"`
 	Code             string `json:"code,omitempty"`
@@ -478,6 +479,15 @@ func (m *physicalKVMManager) status(ctx context.Context) (physicalKVMStatus, err
 		return status, fmt.Errorf("KVM_PROTOCOL_MISMATCH: bridge speaks %q, want %q", status.Protocol, physicalKVMProtocol)
 	}
 	return status, err
+}
+
+// switchedOff is true only when the stick itself says so: a missing stick does
+// not hide the picture.
+func (m *physicalKVMManager) switchedOff(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	status, err := m.status(ctx)
+	return err == nil && status.Off
 }
 
 func validatePhysicalKVMToken(raw string) error {

@@ -159,6 +159,9 @@ func runPhysicalKVMDoctor(ctx context.Context) (map[string]any, error) {
 	if len(devices) == 0 {
 		return result, fmt.Errorf("KVM_CAPTURE_NOT_FOUND: connect a UVC HDMI capture card to the Pi")
 	}
+	if status.Off {
+		return result, errPhysicalKVMOff
+	}
 	startedHere := !captureStream.running()
 	if startedHere {
 		device, selectErr := physicalKVM.selectedCaptureDevice()

@@ -24,6 +24,10 @@ CONFIG=/boot/firmware/config.txt
 if [ -f "$CONFIG" ] && ! grep -q '^dtoverlay=uart3' "$CONFIG"; then
   printf '\n# Yaver stick cable\ndtoverlay=uart3\n' >> "$CONFIG"
 fi
+# Power button between pin 5 and pin 6: shuts the Pi down safely and starts it again.
+if [ -f "$CONFIG" ] && ! grep -q '^dtoverlay=gpio-shutdown' "$CONFIG"; then
+  printf '\n# Yaver Box power button\ndtoverlay=gpio-shutdown\n' >> "$CONFIG"
+fi
 install -m 0644 /dev/stdin /etc/udev/rules.d/70-yaver-stick.rules <<'RULE'
 SUBSYSTEM=="tty", KERNEL=="ttyAMA3", SYMLINK+="yaver-stick", GROUP="dialout", MODE="0660"
 RULE

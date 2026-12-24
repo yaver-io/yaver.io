@@ -43,6 +43,13 @@ unpairing and firmware updates still need a fresh button press every time.
 AtomS3U light / M5StickS3 screen: off or black = locked, orange = allowed for 60
 seconds, blue = always allowed, red = someone is controlling the PC now.
 
+Press the button once while control is allowed to switch it off. Input stops at
+once and the box stops showing the screen within a few seconds. It stays off,
+also after a power cut, until somebody presses the button again.
+
+To turn the box itself off, press its power button (between pins 5 and 6 of the
+Raspberry Pi) and wait until its green light stops. The same button starts it again.
+
 Hold the AtomS3U button for eight seconds to erase Wi-Fi and pairing state.
 
 ## Reproducible build

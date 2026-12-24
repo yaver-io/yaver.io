@@ -8,6 +8,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image/jpeg"
 	"image/png"
@@ -93,10 +94,27 @@ func (physicalPCKVMTarget) Attach(ctx context.Context) (string, error) {
 	return status.DeviceID, nil
 }
 
+var errPhysicalKVMOff = errors.New("KVM_OFF: remote control is switched off on the USB stick; press its button to switch it on")
+
+// stopCaptureWhenSwitchedOff ends the picture when somebody at the PC presses
+// the stick's button. It lives as long as the capture does.
+func stopCaptureWhenSwitchedOff(every time.Duration) {
+	for captureStream.running() {
+		time.Sleep(every)
+		if physicalKVM.switchedOff(context.Background()) {
+			captureStream.stop()
+			return
+		}
+	}
+}
+
 // startPhysicalKVMCapture opens the selected card and waits for a real frame.
 // It never needs the input bridge: a PC's screen stays viewable while the USB
 // stick is missing, unpaired, or locked.
 func startPhysicalKVMCapture(ctx context.Context) error {
+	if physicalKVM.switchedOff(ctx) {
+		return errPhysicalKVMOff
+	}
 	if !captureStream.running() {
 		device, err := physicalKVM.selectedCaptureDevice()
 		if err != nil {
@@ -105,6 +123,7 @@ func startPhysicalKVMCapture(ctx context.Context) error {
 		if err := captureStream.start(device, 10, 1280, 720, 7); err != nil {
 			return fmt.Errorf("KVM_CAPTURE_START_FAILED: %w", err)
 		}
+		go stopCaptureWhenSwitchedOff(2 * time.Second)
 	}
 	deadline := time.Now().Add(4 * time.Second)
 	for time.Now().Before(deadline) {
