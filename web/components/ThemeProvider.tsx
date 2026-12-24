@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { CONVEX_URL } from "@/lib/constants";
 
 type Theme = "light" | "dark";
@@ -18,6 +19,8 @@ export function useTheme() {
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>("light");
   const [mounted, setMounted] = useState(false);
+  // The public pages are always blue and light gray; dark exists only in the dashboard.
+  const canBeDark = (usePathname() ?? "").startsWith("/dashboard");
   const localMutation = useRef(0);
 
   useEffect(() => {
@@ -60,12 +63,12 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   useEffect(() => {
     if (!mounted) return;
     const root = document.documentElement;
-    if (theme === "dark") {
+    if (theme === "dark" && canBeDark) {
       root.classList.add("dark");
     } else {
       root.classList.remove("dark");
     }
-  }, [theme, mounted]);
+  }, [theme, mounted, canBeDark]);
 
   const chooseTheme = useCallback((next: Theme) => {
     localMutation.current += 1;

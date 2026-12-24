@@ -60,14 +60,14 @@ export default function RootLayout({
       <head>
         {/*
           Apply the saved theme before React hydrates so the page doesn't
-          flash the default palette first. Light gray is the default; only a
-          saved "dark" changes it. Mirrors ThemeProvider's localStorage contract.
+          flash the default palette first. Light gray everywhere; a saved
+          "dark" counts only in the dashboard. Mirrors ThemeProvider's localStorage contract.
         */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
               try {
-                if (localStorage.getItem('yaver_theme') === 'dark') document.documentElement.classList.add('dark');
+                if (location.pathname.startsWith('/dashboard') && localStorage.getItem('yaver_theme') === 'dark') document.documentElement.classList.add('dark');
               } catch (e) {}
               try {
                 if (new URLSearchParams(window.location.search).get('embed') === 'mobile') {

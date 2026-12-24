@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
-import { useTheme } from "./ThemeProvider";
 import Logo from "./Logo";
 import { useAuth } from "@/lib/use-auth";
 import { isAppSurfacePath } from "@/lib/app-surface";
@@ -85,7 +84,6 @@ function UserMenu({ user, logout }: { user: { email: string; name?: string; avat
 
 export default function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { theme, toggle } = useTheme();
   const { user, isLoading, isAuthenticated, logout } = useAuth();
   const pathname = usePathname();
   // Sign-in → app only: on the auth flow and the app surfaces themselves
@@ -105,7 +103,7 @@ export default function Header() {
   // links, no search, no sign-in CTA.
   if (isAppSurface) {
     return (
-      <header className="sticky top-0 z-50 border-b border-surface-800/60 bg-surface-900/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-50 border-b border-surface-800/60 bg-surface-950">
         <nav className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
             <Link href={isAuthenticated ? "/dashboard" : "/"} className="flex items-center gap-2.5">
@@ -128,7 +126,7 @@ export default function Header() {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-surface-800/60 bg-surface-900/90 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 border-b border-surface-800/60 bg-surface-950">
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
         <div className="flex items-center gap-3">
           <Link href={isAuthenticated ? "/dashboard" : "/"} className="flex items-center gap-2.5">
@@ -140,42 +138,12 @@ export default function Header() {
           {!isLoading && isAuthenticated && user ? (
             <>
               <UserMenu user={user} logout={logout} />
-              <button
-                onClick={toggle}
-                className="rounded-lg p-2 text-surface-400 transition-colors hover:bg-surface-900 hover:text-surface-50"
-                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              >
-                {theme === "dark" ? (
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
-                  </svg>
-                ) : (
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
-                  </svg>
-                )}
-              </button>
             </>
           ) : (
             <>
               {LINKS.map(([label, href]) => (
                 <a key={href} href={href} className="text-base text-surface-300 transition-colors hover:text-surface-50">{label}</a>
               ))}
-              <button
-                onClick={toggle}
-                className="rounded-lg p-2 text-surface-400 transition-colors hover:bg-surface-900 hover:text-surface-50"
-                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              >
-                {theme === "dark" ? (
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
-                  </svg>
-                ) : (
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
-                  </svg>
-                )}
-              </button>
               <Link href="/auth" className="btn-primary px-5 py-2 text-sm">
                 Log in
               </Link>
@@ -184,21 +152,6 @@ export default function Header() {
         </div>
 
         <div className="flex items-center gap-2 md:hidden">
-          <button
-            onClick={toggle}
-            className="rounded-lg p-2 text-surface-400 transition-colors hover:text-surface-50"
-            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-          >
-            {theme === "dark" ? (
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
-              </svg>
-            ) : (
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
-              </svg>
-            )}
-          </button>
           {!isLoading && isAuthenticated && user ? (
             <UserMenu user={user} logout={logout} />
           ) : (
