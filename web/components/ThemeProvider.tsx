@@ -9,14 +9,14 @@ const ThemeContext = createContext<{
   theme: Theme;
   toggle: () => void;
   setTheme: (theme: Theme) => void;
-}>({ theme: "dark", toggle: () => {}, setTheme: () => {} });
+}>({ theme: "light", toggle: () => {}, setTheme: () => {} });
 
 export function useTheme() {
   return useContext(ThemeContext);
 }
 
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>("light");
   const [mounted, setMounted] = useState(false);
   const localMutation = useRef(0);
 
@@ -25,7 +25,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     if (stored) {
       setTheme(stored);
     }
-    // Default is dark gray — no system preference override
+    // Default is light gray — no system preference override
     setMounted(true);
   }, []);
 

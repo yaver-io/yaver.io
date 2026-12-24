@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "../context/ThemeContext";
 
-export const BLUE = "#1f2bd6";
+export const BLUE = "#2a3fd0";
 
 export function Page({ title, text, back, right, foot, children }: {
   title: string; text?: string; back?: () => void; right?: React.ReactNode; foot?: React.ReactNode; children?: React.ReactNode;

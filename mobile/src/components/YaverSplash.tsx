@@ -22,5 +22,5 @@ export default function YaverSplash({ onDone }: { onDone?: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: "#1f2bd6", alignItems: "center", justifyContent: "center", zIndex: 1000 },
+  screen: { backgroundColor: "#2a3fd0", alignItems: "center", justifyContent: "center", zIndex: 1000 },
 });

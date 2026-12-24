@@ -53,31 +53,28 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
 
 @layer base {
   :root {
-    /* Warm neutral ramp. Position-semantic: low index = foreground
-       (strong text), high index = background. Light mode mirrors the
-       dark inversion — the page (950) is a warm off-white and cards
-       (900) are pure white so they separate cleanly. Pure #000/#FFF
-       are intentionally avoided (harsh on warm off-white). */
-    --surface-50: 33 33 31;       /* strongest text */
-    --surface-100: 44 44 42;      /* #2C2C2A — headings / primary text */
-    --surface-200: 64 63 59;      /* body text (≈7:1 on white) */
-    --surface-300: 95 94 90;      /* #5F5E5A — secondary text */
-    --surface-400: 98 98 108;     /* tertiary, readable on white */
-    --surface-500: 160 158 149;   /* muted icon */
-    --surface-600: 184 182 172;   /* faint */
-    --surface-700: 204 204 212;   /* strong border / input border */
-    --surface-800: 222 222 228;   /* card border (≈ rgba(0,0,0,0.08)) */
-    --surface-850: 235 235 239;   /* recessed / secondary surface */
-    --surface-900: 255 255 255;   /* card / primary surface */
-    --surface-950: 243 243 246;   /* #F3F3F6 — page background */
+    /* The gray of a BIOS setup screen, with a little blue. Low index = strong
+       text, 900 = the page and cards, 950 = the darker gray bands. */
+    --surface-50: 23 26 46;
+    --surface-100: 30 33 52;
+    --surface-200: 48 52 68;
+    --surface-300: 60 64 82;
+    --surface-400: 74 78 94;
+    --surface-500: 88 92 107;
+    --surface-600: 150 155 168;
+    --surface-700: 169 174 185;
+    --surface-800: 188 193 203;
+    --surface-850: 222 225 230;
+    --surface-900: 236 238 241;
+    --surface-950: 213 216 222;
     --selection-bg: rgba(0, 0, 0, 0.08);
 
     /* Semantic tokens — light. <fg> = solid badge text on solid bg.
        <soft> = pill/banner background. <soft-fg> = text on soft bg. */
-    --brand: 31 43 214;           /* #1F2BD6 */
+    --brand: 42 63 208;           /* #2A3FD0 */
     --brand-fg: 255 255 255;
     --brand-soft: 230 232 252;    /* #E6E8FC */
-    --brand-soft-fg: 24 34 176;   /* #1822B0 */
+    --brand-soft-fg: 34 51 173;   /* #2233AD */
     --success: 22 163 74;         /* #16A34A */
     --success-fg: 255 255 255;
     --success-soft: 220 252 231;  /* #DCFCE7 */
@@ -119,7 +116,7 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
     /* Semantic tokens — dark. Solid stays the same hue but slightly
        lighter; soft variants use translucent overlays so they blend
        with the dark surface stack. */
-    --brand: 61 90 254;           /* #3D5AFE */
+    --brand: 74 97 232;           /* #4A61E8 */
     --brand-fg: 255 255 255;
     --brand-soft: 44 54 102;
     --brand-soft-fg: 184 190 255;

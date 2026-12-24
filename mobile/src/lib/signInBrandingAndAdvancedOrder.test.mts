@@ -22,7 +22,7 @@ test("all mobile pre-auth entry points share the canonical app-icon component", 
 
 test("native splash shows the app icon on the same blue, without a visible edge", async () => {
   const config = await readFile(new URL("../../app.json", import.meta.url), "utf8");
-  assert.doesNotMatch(config, /"backgroundColor": "#(?!1F2BD6)/);
+  assert.doesNotMatch(config, /"backgroundColor": "#(?!2A3FD0)/);
   assert.match(config, /"image": "\.\/assets\/icon\.png"/);
 });
 

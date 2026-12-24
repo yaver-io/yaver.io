@@ -107,7 +107,7 @@ export const lightCardShadow = {
 } as const;
 
 export const lightBrandShadow = {
-  shadowColor: "#1F2BD6",
+  shadowColor: "#2A3FD0",
   shadowOffset: { width: 0, height: 4 },
   shadowOpacity: 0.32,
   shadowRadius: 16,
@@ -115,61 +115,53 @@ export const lightBrandShadow = {
 } as const;
 
 export const lightTokens = {
-  background: "#F7F7F9",
+  background: "#ECEEF1",
   surface: "#FFFFFF",
   surfaceElevated: "#FFFFFF",
-  surfaceMuted: "#EFEFF3",
+  surfaceMuted: "#D5D8DE",
   textPrimary: "#0A0A0F",
   textSecondary: "#5A5A66",
   // Muted copy still carries remedies, timestamps, and compact labels. The old
   // #9A9AA5 was only 2.6:1 on the app background, so light mode made useful
   // guidance look disabled. Keep the hierarchy through weight and the pale
   // surfaces; keep the text itself readable (>= 4.5:1 here and on white).
-  textTertiary: "#6F6F7C",
+  textTertiary: "#5F606E",
   textDisabled: "#C7C7D1",
-  brandPrimary: "#1F2BD6",
-  brandPrimarySoft: "rgba(31, 43, 214, 0.10)",
-  brandPrimaryHover: "#1822B0",
-  statusSuccess: "#15803D",
+  brandPrimary: "#2A3FD0",
+  brandPrimarySoft: "rgba(42, 63, 208, 0.10)",
+  brandPrimaryHover: "#2233AD",
+  statusSuccess: "#14703A",
   statusSuccessSoft: "rgba(22, 163, 74, 0.12)",
-  statusInfo: "#2563EB",
+  statusInfo: "#1D55D0",
   statusInfoSoft: "rgba(37, 99, 235, 0.12)",
-  statusWarning: "#B45309",
+  statusWarning: "#9A4708",
   statusWarningSoft: "rgba(217, 119, 6, 0.12)",
-  statusError: "#DC2626",
+  statusError: "#BE1D1D",
   statusErrorSoft: "rgba(220, 38, 38, 0.12)",
   statusNeutral: "#5A5A66",
   statusNeutralSoft: "rgba(90, 90, 102, 0.08)",
-  border: "#E4E4E7",
-  borderStrong: "#D4D4D8",
-  divider: "#EFEFF3",
+  border: "#D5D8DE",
+  borderStrong: "#A9AEB9",
+  divider: "#DFE2E7",
   shadowSm: "rgba(0, 0, 0, 0.06)",
   shadowMd: "rgba(0, 0, 0, 0.12)",
 } as const;
 
 export const darkTokens = {
-  // Yaver's dark theme is BLACK-first. This one value is the app's largest
-  // painted area: `DarkColors.bg` (every screen root + list background) and
-  // `DarkColors.bgTabBar` both read it, so a wrong value here repaints the
-  // header strip, the Projects/Tasks lists and the tab bar all at once.
-  //
-  // It was flipped to "#FF6B00" (orange) in 55510579e "Fix runtime preview
-  // target handling" — an unrelated change that carried a debug/probe colour
-  // into the shipped palette and reached TestFlight 482/483. Nothing type-checks
-  // a hex, and no screen references it by name, so the regression was invisible
-  // to `tsc` and to review; only a human looking at the phone could see it.
-  // `tokens.test.mts` now asserts this is black so the same slip fails a test.
-  background: "#000000",
-  surface: "#15151A",
-  surfaceElevated: "#1F1F26",
-  surfaceMuted: "#0E0E12",
+  // Dark gray with blue, the same as yaver.io. `background` is the app's largest
+  // painted area (every screen, list and the tab bar), so a wrong value here
+  // repaints everything; `tokens.test.mts` checks it. A debug orange once shipped.
+  background: "#202226",
+  surface: "#282B30",
+  surfaceElevated: "#2F3239",
+  surfaceMuted: "#25282D",
   textPrimary: "#FFFFFF",
-  textSecondary: "#A8A8B0",
-  textTertiary: "#6E6E76",
-  textDisabled: "#3F3F46",
-  brandPrimary: "#7C86FF",
-  brandPrimarySoft: "rgba(124, 134, 255, 0.18)",
-  brandPrimaryHover: "#9AA2FF",
+  textSecondary: "#C0C5CE",
+  textTertiary: "#A3A9B4",
+  textDisabled: "#6B717D",
+  brandPrimary: "#8FA2FF",
+  brandPrimarySoft: "rgba(143, 162, 255, 0.18)",
+  brandPrimaryHover: "#A9B7FF",
   statusSuccess: "#22C55E",
   statusSuccessSoft: "rgba(34, 197, 94, 0.14)",
   statusInfo: "#3B82F6",
@@ -180,9 +172,9 @@ export const darkTokens = {
   statusErrorSoft: "rgba(239, 68, 68, 0.14)",
   statusNeutral: "#A8A8B0",
   statusNeutralSoft: "rgba(168, 168, 176, 0.10)",
-  border: "#1F1F26",
-  borderStrong: "#2D2D35",
-  divider: "#1A1A20",
+  border: "#373B42",
+  borderStrong: "#4B505A",
+  divider: "#30343A",
   shadowSm: "rgba(0, 0, 0, 0.4)",
   shadowMd: "rgba(0, 0, 0, 0.6)",
 } as const;

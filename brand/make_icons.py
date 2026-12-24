@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Draws the Yaver mark into every app icon. Run from the repository root: python3 brand/make_icons.py
-Needs Pillow; the .icns files need macOS. Change the mark or the blue here, never in a single icon."""
+Needs Pillow; the .icns files need macOS. Change the mark or the colours here, never in a single icon."""
 import json, os, re, subprocess, tempfile
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-BLUE = (31, 43, 214, 255)  # #1f2bd6
-WHITE = (255, 255, 255, 255)
+GROUND = (42, 63, 208, 255)  # #2a3fd0, BIOS blue
+MARK = (213, 216, 222, 255)  # #d5d8de, BIOS gray
+ON_LIGHT = (42, 63, 208, 255)  # #2a3fd0, the mark without a tile on a light page
 CLEAR = (0, 0, 0, 0)
 # The mark: 121 wide, 141 high.
 DOT = (0, 0, 50, 50)
@@ -14,7 +15,7 @@ ARM = [(121, 3), (78, 3), (44, 82), (44, 141), (77, 141), (77, 82)]
 SVG_MARK = '<circle cx="25" cy="25" r="25"/><path d="M121 3H78L44 82V141H77V82Z"/>'
 
 
-def draw(size, ground=BLUE, height=0.5, color=WHITE, corner=0.0):
+def draw(size, ground=GROUND, height=0.5, color=MARK, corner=0.0):
     w, h = size
     k = 4 if max(size) <= 2048 else 2
     im = Image.new("RGBA", (w * k, h * k), CLEAR)
@@ -34,7 +35,7 @@ def save(path, image, mode="RGBA"):
 
 
 def banner(path, size, word):
-    im = Image.new("RGBA", size, BLUE)
+    im = Image.new("RGBA", size, GROUND)
     w = word.copy()
     w.thumbnail((int(size[0] * 0.55), int(size[1] * 0.5)), Image.LANCZOS)
     im.alpha_composite(w, ((size[0] - w.width) // 2, (size[1] - w.height) // 2))
@@ -47,7 +48,7 @@ def main():
     save("watch/YaverWatch/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png", draw((1024, 1024), height=0.44), "RGB")
     save("web/public/apple-touch-icon.png", draw((180, 180)), "RGB")
     save("yaver-store-assets/oauth-logo/yaver-oauth-appicon.png", draw((512, 512)), "RGB")
-    # Android cuts its own shape: white mark, blue ground set in app.json.
+    # Android cuts its own shape: gray mark, blue ground set in app.json.
     save("mobile/assets/adaptive-icon.png", draw((1024, 1024), CLEAR, 0.38))
     save("mobile/assets/splash-logo.png", draw((1024, 1024), CLEAR, 0.5))
     # Rounded tiles.
@@ -78,10 +79,10 @@ def main():
     tv = "tvos/YaverTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/"
     for stack, name, size in (("App Icon - App Store", "", (1280, 768)), ("App Icon", "_1x", (400, 240)), ("App Icon", "_2x", (800, 480))):
         base = f"{tv}{stack}.imagestack/"
-        save(f"{base}Back.imagestacklayer/Content.imageset/back{name}.png", Image.new("RGBA", size, BLUE), "RGB")
+        save(f"{base}Back.imagestacklayer/Content.imageset/back{name}.png", Image.new("RGBA", size, GROUND), "RGB")
         save(f"{base}Front.imagestacklayer/Content.imageset/front{name}.png", draw(size, CLEAR, 0.5))
     vision = "visionos/YaverVision/Assets.xcassets/AppIcon.solidimagestack/"
-    save(vision + "Back.solidimagestacklayer/Content.imageset/back.png", Image.new("RGBA", (1024, 1024), BLUE), "RGB")
+    save(vision + "Back.solidimagestacklayer/Content.imageset/back.png", Image.new("RGBA", (1024, 1024), GROUND), "RGB")
     save(vision + "Middle.solidimagestacklayer/Content.imageset/middle.png", Image.new("RGBA", (1024, 1024), CLEAR))
     save(vision + "Front.solidimagestacklayer/Content.imageset/front.png", draw((1024, 1024), CLEAR, 0.44))
     word = Image.open("mobile/assets/branding/yaver-login-wordmark-light.png").convert("RGBA")
@@ -98,13 +99,13 @@ def main():
     for ext in ("png", "svg"):
         path = Path(f"mobile/assets/branding/yaver-login-wordmark-dark.{ext}")
         if ext == "svg":
-            path.write_text(path.read_text().replace("#111017", "#1f2bd6"))
+            path.write_text(path.read_text().replace("#3d5afe", "#2a3fd0"))
         else:
             im = Image.open(path).convert("RGBA")
-            blue = Image.new("RGBA", im.size, BLUE)
+            blue = Image.new("RGBA", im.size, ON_LIGHT)
             blue.putalpha(im.getchannel("A"))
             blue.save(path)
-    tile = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="115" fill="#1f2bd6"/><g fill="#fff" transform="translate(146.2 128) scale(1.8156)">{SVG_MARK}</g></svg>\n'
+    tile = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="115" fill="#2a3fd0"/><g fill="#d5d8de" transform="translate(146.2 128) scale(1.8156)">{SVG_MARK}</g></svg>\n'
     Path("yaver-store-assets/oauth-logo/yaver-logo.svg").write_text(tile)
     Path("web/public/logo.svg").write_text(tile)
     vector = '''<?xml version="1.0" encoding="utf-8"?>
@@ -115,8 +116,8 @@ def main():
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group android:scaleX="0.29" android:scaleY="0.29" android:translateX="36.46" android:translateY="33.56">
-        <path android:fillColor="#FFFFFF" android:pathData="M25,0a25,25 0 1,0 0.001,0z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M121,3H78L44,82V141H77V82Z" />
+        <path android:fillColor="#D5D8DE" android:pathData="M25,0a25,25 0 1,0 0.001,0z" />
+        <path android:fillColor="#D5D8DE" android:pathData="M121,3H78L44,82V141H77V82Z" />
     </group>
 </vector>
 '''

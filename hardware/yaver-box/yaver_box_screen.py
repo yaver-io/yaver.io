@@ -25,7 +25,7 @@ DC, RESET, BACKLIGHT, BUTTON = 25, 27, 18, 23
 WIDTH, HEIGHT = 320, 240
 HOLD, AWAKE, OLD = 2.0, 120, 30
 
-BLUE, WHITE, GREY, GREEN, YELLOW, RED = "#1f2bd6", "#ffffff", "#a9a9b3", "#7dffb0", "#ffd34d", "#ff8a80"
+BLUE, WHITE, GREY, GREEN, YELLOW, RED = "#2a3fd0", "#ffffff", "#a9a9b3", "#7dffb0", "#ffd34d", "#ff8a80"
 WAYS = {"cable": "Home cable", "wifi": "Home Wi-Fi", "sim": "SIM"}
 
 

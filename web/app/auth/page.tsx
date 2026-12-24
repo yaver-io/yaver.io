@@ -52,21 +52,21 @@ function PrivateVpsBeforeAuth() {
   };
 
   return (
-    <div className="mb-5 rounded-xl border border-violet-500/30 bg-violet-500/5 p-3 text-left" data-testid="private-vps-before-auth">
+    <div className="mb-5 rounded-xl border border-brand/40 bg-brand-soft p-3 text-left" data-testid="private-vps-before-auth">
       <button type="button" className="flex w-full items-center justify-between gap-3" onClick={() => setOpen((value) => !value)}>
         <span>
-          <span className="block text-xs font-semibold uppercase tracking-wider text-violet-300">Server</span>
+          <span className="block text-xs font-semibold uppercase tracking-wider text-brand-soft-fg">Server</span>
           <span className="mt-1 block max-w-[280px] truncate text-xs text-surface-400">{active || "Yaver hosted"}</span>
         </span>
         <span className="text-sm text-surface-500" aria-hidden>{open ? "−" : "+"}</span>
       </button>
       {open && (
-        <div className="mt-3 border-t border-violet-500/20 pt-3">
+        <div className="mt-3 border-t border-brand/40 pt-3">
           <p className="text-xs leading-5 text-surface-400">
             Choose the control plane before passkey, SSO, OAuth, or email sign-in. The URL stays in this browser; account passwords are never stored with it or sent through Yaver&apos;s Cloudflare worker.
           </p>
           <div className="mt-3 flex gap-2">
-            <label className="cursor-pointer rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-500">
+            <label className="cursor-pointer rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand/90">
               Scan QR
               <input className="sr-only" type="file" accept="image/*" capture="environment" onChange={(event) => void scanImage(event.target.files?.[0])} />
             </label>
@@ -81,7 +81,7 @@ function PrivateVpsBeforeAuth() {
           </div>
           {message && <p role="alert" className="mt-2 text-xs text-red-400">{message}</p>}
           <div className="mt-3 flex gap-3 text-xs font-semibold">
-            <button type="button" className="text-violet-300 disabled:opacity-40" disabled={!draft.trim()} onClick={() => {
+            <button type="button" className="text-brand-soft-fg disabled:opacity-40" disabled={!draft.trim()} onClick={() => {
               const normalized = normalizePrivateVpsUrl(draft);
               if (!normalized) { setMessage("Enter an HTTPS URL without credentials, query text, or a fragment."); return; }
               save(normalized);
@@ -603,8 +603,8 @@ function AuthContent() {
             className={`mx-auto rounded-[22%] ${isSdkPopup ? "h-14 w-14" : "h-20 w-20"}`}
           />
           {isDeviceAuth && (
-            <div className="mx-auto mt-6 max-w-sm rounded-2xl border border-indigo-500/20 bg-indigo-500/10 px-4 py-4 text-left">
-              <div className="text-xs font-semibold uppercase tracking-[0.18em] text-indigo-700 dark:text-indigo-300">
+            <div className="mx-auto mt-6 max-w-sm rounded-2xl border border-brand/40 bg-brand-soft px-4 py-4 text-left">
+              <div className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-soft-fg ">
                 Remote Device Authorization
               </div>
               <p className="mt-2 text-sm text-surface-200">
@@ -633,7 +633,7 @@ function AuthContent() {
           </p>
         </div>
 
-        {!isSdkPopup && <a href="/ssh" className="mb-4 block text-center text-sm text-indigo-400">Use SSH without a Yaver account</a>}
+        {!isSdkPopup && <a href="/ssh" className="mb-4 block text-center text-sm text-brand-soft-fg">Use SSH without a Yaver account</a>}
         {displayError && (
           <div className="mb-6 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
             {displayError}
@@ -650,7 +650,7 @@ function AuthContent() {
             <button
               onClick={handlePasskeyLogin}
               disabled={passkeyLoading}
-              className={`flex w-full items-center justify-center gap-3 border text-sm font-semibold transition-colors disabled:opacity-50 border-cyan-600/40 bg-cyan-50 text-cyan-800 hover:bg-cyan-100 dark:border-cyan-400/40 dark:bg-cyan-400/10 dark:text-cyan-100 dark:hover:border-cyan-300/60 dark:hover:bg-cyan-400/15 ${controlClass}`}
+              className={`flex w-full items-center justify-center gap-3 border text-sm font-semibold transition-colors disabled:opacity-50 border-brand/40 bg-brand-soft text-brand-soft-fg hover:bg-surface-850      ${controlClass}`}
             >
               <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="11" width="18" height="11" rx="2" />
@@ -669,7 +669,7 @@ function AuthContent() {
             <button
               onClick={handlePasskeySignup}
               disabled={passkeyLoading || !email.trim()}
-              className={`flex w-full items-center justify-center gap-3 border text-sm font-semibold transition-colors disabled:opacity-50 border-cyan-600/40 bg-cyan-50 text-cyan-800 hover:bg-cyan-100 dark:border-cyan-400/40 dark:bg-cyan-400/10 dark:text-cyan-100 dark:hover:border-cyan-300/60 dark:hover:bg-cyan-400/15 ${controlClass}`}
+              className={`flex w-full items-center justify-center gap-3 border text-sm font-semibold transition-colors disabled:opacity-50 border-brand/40 bg-brand-soft text-brand-soft-fg hover:bg-surface-850      ${controlClass}`}
             >
               <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="11" width="18" height="11" rx="2" />

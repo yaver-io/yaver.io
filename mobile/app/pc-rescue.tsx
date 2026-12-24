@@ -553,14 +553,14 @@ export default function PcRescueScreen() {
   const key = (label: string, onPress: () => void, on = false, id = label) => (
     <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on, disabled: !ready }}
       disabled={!ready} onPress={onPress}
-      style={[styles.key, { borderColor: c.border, backgroundColor: on ? "#1f2bd6" : c.bgCard, opacity: ready ? 1 : 0.45 }]}>
+      style={[styles.key, { borderColor: c.border, backgroundColor: on ? "#2a3fd0" : c.bgCard, opacity: ready ? 1 : 0.45 }]}>
       <Text style={[styles.keyText, { color: on ? "#fff" : c.textPrimary }]}>{label}</Text>
     </Pressable>
   );
 
   const choice = (label: string, on: boolean, onPress: () => void) => (
     <Pressable key={label} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={onPress}
-      style={[styles.key, { borderColor: on ? "#1f2bd6" : c.border, backgroundColor: on ? "#1f2bd6" : c.bgCard }]}>
+      style={[styles.key, { borderColor: on ? "#2a3fd0" : c.border, backgroundColor: on ? "#2a3fd0" : c.bgCard }]}>
       <Text style={[styles.keyText, { color: on ? "#fff" : c.textPrimary }]}>{label}</Text>
     </Pressable>
   );
@@ -573,7 +573,7 @@ export default function PcRescueScreen() {
   const arrow = (label: string, id: string) => (
     <Pressable accessibilityRole="button" accessibilityLabel={id} accessibilityState={{ disabled: !ready }} disabled={!ready}
       onPress={() => { void send(chord(id, [])); }}
-      style={[styles.arrow, { borderColor: c.border, backgroundColor: id === "enter" ? "#1f2bd6" : c.bgCard, opacity: ready ? 1 : 0.45 }]}>
+      style={[styles.arrow, { borderColor: c.border, backgroundColor: id === "enter" ? "#2a3fd0" : c.bgCard, opacity: ready ? 1 : 0.45 }]}>
       <Text style={{ fontSize: id === "enter" ? 18 : 26, fontWeight: "700", color: id === "enter" ? "#fff" : c.textPrimary }}>{label}</Text>
     </Pressable>
   );
@@ -597,7 +597,7 @@ export default function PcRescueScreen() {
         </Pressable>
         <Pressable accessibilityRole="button" disabled={!connected}
           onPress={() => { setProblem(null); setWantControl((v) => !v); }}
-          style={[styles.control, { backgroundColor: wantControl ? "#b3261e" : "#1f2bd6", opacity: connected ? 1 : 0.45 }]}>
+          style={[styles.control, { backgroundColor: wantControl ? "#b3261e" : "#2a3fd0", opacity: connected ? 1 : 0.45 }]}>
           <Text style={styles.controlText}>{wantControl ? "Stop control" : "Control"}</Text>
         </Pressable>
       </View>
@@ -620,7 +620,7 @@ export default function PcRescueScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.row}>
           {devices.map((d) => (
             <Pressable key={d.id} accessibilityRole="button" onPress={() => { if (d.id !== deviceId) selectDevice(d).catch(() => {}); }}
-              style={[styles.key, { borderColor: d.id === deviceId ? "#1f2bd6" : c.border, backgroundColor: c.bgCard }]}>
+              style={[styles.key, { borderColor: d.id === deviceId ? "#2a3fd0" : c.border, backgroundColor: c.bgCard }]}>
               <Text style={[styles.keyText, { color: c.textPrimary }]}>{d.online ? "● " : "○ "}{d.alias || d.name}</Text>
             </Pressable>
           ))}
@@ -645,7 +645,7 @@ export default function PcRescueScreen() {
       <View style={[styles.tabs, { borderColor: c.border }]} accessibilityRole="tablist">
         {PANELS.map((p) => (
           <Pressable key={p.id} accessibilityRole="tab" accessibilityState={{ selected: panel === p.id }} onPress={() => setPanel(p.id)}
-            style={[styles.tab, { borderBottomColor: panel === p.id ? "#1f2bd6" : "transparent" }]}>
+            style={[styles.tab, { borderBottomColor: panel === p.id ? "#2a3fd0" : "transparent" }]}>
             <Text style={{ fontSize: 16, fontWeight: panel === p.id ? "700" : "500", color: panel === p.id ? c.textPrimary : c.textMuted }}>{p.label}</Text>
           </Pressable>
         ))}
@@ -790,7 +790,7 @@ const styles = StyleSheet.create({
   big: { fontSize: 24, fontWeight: "800" },
   body: { fontSize: 16, lineHeight: 22 },
   label: { fontSize: 16, fontWeight: "700", paddingTop: 6 },
-  main: { minHeight: 54, borderRadius: 12, backgroundColor: "#1f2bd6", alignItems: "center", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 10, marginTop: 8 },
+  main: { minHeight: 54, borderRadius: 12, backgroundColor: "#2a3fd0", alignItems: "center", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 10, marginTop: 8 },
   mainText: { color: "#fff", fontSize: 18, fontWeight: "700", textAlign: "center" },
   arrows: { alignItems: "center", gap: 8, paddingTop: 4 },
   arrowRow: { flexDirection: "row", gap: 8 },

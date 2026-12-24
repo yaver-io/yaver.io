@@ -4,8 +4,8 @@
   "description": "See and control your PC from your phone, even when it will not start.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#202226",
-  "theme_color": "#202226",
+  "background_color": "#2a3fd0",
+  "theme_color": "#2a3fd0",
   "icons": [
     {
       "src": "/icon-192.png",
