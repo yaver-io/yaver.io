@@ -633,9 +633,9 @@ export default function PcRescueScreen() {
             scrollEnabled={false} javaScriptEnabled domStorageEnabled={false} onMessage={onMessage} />
         ) : null}
         {!live ? (
-          <View style={styles.overlay} pointerEvents="none">
-            {connected ? <ActivityIndicator color="#fff" /> : null}
-            <Text style={styles.overlayText}>{connected ? "Waiting for the PC's picture…" : shared ? "Connecting to the box…" : "Choose a PC's Yaver box to connect."}</Text>
+          <View style={[styles.overlay, viewProblem?.code === "KVM_LOCKED" && { backgroundColor: "#000" }]} pointerEvents="none">
+            {connected && viewProblem?.code !== "KVM_LOCKED" ? <ActivityIndicator color="#fff" /> : null}
+            <Text style={styles.overlayText}>{connected && viewProblem?.code === "KVM_LOCKED" ? "Locked at the box" : connected ? "Waiting for the PC's picture…" : shared ? "Connecting to the box…" : "Choose a PC's Yaver box to connect."}</Text>
           </View>
         ) : null}
       </View>

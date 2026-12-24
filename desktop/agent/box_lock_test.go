@@ -56,8 +56,10 @@ func TestLockedBoxRefusesEveryWayToThePC(t *testing.T) {
 	_, actErr := physicalKVM.action(ctx, "s", map[string]any{"kind": "key", "key": "a"})
 	_, wakeErr := physicalKVM.wakePC(ctx)
 	_, fwErr := physicalKVM.installFirmware(ctx, make([]byte, 100<<10))
+	_, liveErr := boxVideo.join(&boxViewer{})
 	for name, err := range map[string]error{
-		"open": openErr, "action": actErr, "wake": wakeErr, "firmware": fwErr,
+		"live video": liveErr,
+		"open":       openErr, "action": actErr, "wake": wakeErr, "firmware": fwErr,
 		"keep alive": physicalKVM.heartbeat(ctx, "s"), "picture": startPhysicalKVMCapture(ctx),
 		"capture": captureStream.start("x", 5, 640, 360, 7), "power": boxPower.do(ctx, "force_off", true),
 	} {

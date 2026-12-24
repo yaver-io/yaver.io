@@ -4,10 +4,23 @@
 
 **Not tried on a real Raspberry Pi yet.** The tests cover everything except the radio itself.
 
-Install on the box: `apt install python3-nacl python3-dbus network-manager iw`, the `bluezero` Python package,
-copy the scripts to `/usr/local/lib/yaver/`, enable `yaver-box-setup.service`, and start the agent with `YAVER_BOX=1`.
-For the screen and the lock button also: `apt install python3-spidev python3-gpiozero python3-pil fonts-dejavu-core`, switch SPI
-on (`raspi-config`), enable `yaver-box-screen.service`.
+Install on a Raspberry Pi 4 with Raspberry Pi OS Lite 64-bit: `sudo ./install-box.sh ./yaver-agent-linux-arm64`, then restart.
+It also runs `../yaver-physical-kvm/install-pi.sh`, so keep both folders together.
+
+## Wiring of the prototype
+
+| Part | Raspberry Pi pin |
+|---|---|
+| Screen VCC, GND | 1 (3.3 V), 20 |
+| Screen DIN, CLK, CS | 19, 23, 24 |
+| Screen DC, RST, BL | 22, 13, 12 |
+| Lock button | 16 and 25 (ground) |
+| Box power button | 5 and 6 |
+| Stick cable: box sends (white), box receives (yellow), ground (black) | 7, 29, 9 |
+| PC power button, through an opto-isolator | 11 and 14 (ground) |
+| HDMI capture card, second network adapter, SIM stick | USB |
+
+Never connect the 5 V wire of the stick cable: the PC already powers the stick.
 
 ## Protocol
 

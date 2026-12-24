@@ -182,6 +182,9 @@ func (b *boxLive) run(ctx context.Context, track *webrtc.TrackLocalStaticSample)
 func (b *boxLive) join(v *boxViewer) (*webrtc.TrackLocalStaticSample, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if boxLocked() { // under the same lock as closeAll, so nobody slips past the button
+		return nil, errBoxLocked
+	}
 	if len(b.viewers) >= boxLiveMaxViewers {
 		return nil, errors.New("KVM_LIVE_BUSY: too many people watch this PC")
 	}

@@ -49,6 +49,9 @@ test("a second controller stops retries, a restarting PC does not", () => {
   assert.equal(controlProblem({ code: "KVM_ACTION_REFUSED", error: "KVM_TAKEN_OVER: another device" }).retry, false);
   assert.equal(controlProblem({ code: "KVM_SESSION_REFUSED", error: "bridge 409 KVM_USB_NOT_READY: x" }).retry, true);
   assert.equal(controlProblem(null).code, "KVM_UNREACHABLE");
+  // Locked with the button on the box: say so, and go on by itself after the unlock.
+  const locked = controlProblem({ code: "KVM_LOCKED", error: "KVM_LOCKED: the box is locked" });
+  assert.ok(locked.retry && locked.message.includes("on its side"));
 });
 
 test("trust covers input only, never pairing or firmware updates", () => {
