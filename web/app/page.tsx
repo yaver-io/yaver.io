@@ -8,38 +8,38 @@ function Scene() {
   return (
     <svg viewBox="0 0 980 400" role="img" aria-label="A monitor showing a boot menu, the Yaver Box beside it, and a phone showing the same menu" className="mx-auto block w-full max-w-5xl overflow-visible">
       <defs>
-        <linearGradient id="case" x2="0" y2="1"><stop stopColor="#fff" /><stop offset="1" stopColor="#cfd1d7" /></linearGradient>
+        <linearGradient id="case" x2="0" y2="1"><stop stopColor="#e9ebef" /><stop offset="1" stopColor="#b4b9c3" /></linearGradient>
       </defs>
-      <rect x="-2000" y="330" width="5000" height="72" fill="#1822b0" />
-      <path d="M300 270h70l14 66h-98z" fill="#0f1678" />
-      <rect x="100" y="24" width="470" height="262" rx="16" fill="#0b0d2e" />
-      <rect x="112" y="36" width="446" height="238" rx="7" fill="#fff" />
-      <g fill="#0b0d2e" fontFamily="Menlo, monospace" fontSize="18">
+      <rect x="-2000" y="330" width="5000" height="72" className="fill-surface-850" />
+      <path d="M300 270h70l14 66h-98z" className="fill-surface-600" />
+      <rect x="100" y="24" width="470" height="262" rx="16" fill="#4b505a" />
+      <rect x="112" y="36" width="446" height="238" rx="7" fill="#1a1c1f" />
+      <g fill="#e8eaee" fontFamily="Menlo, monospace" fontSize="18">
         <text x="144" y="86">Please select boot device:</text>
-        <rect x="138" y="108" width="260" height="28" fill="#1f2bd6" />
+        <rect x="138" y="108" width="260" height="28" fill="#3d5afe" />
         <text x="148" y="128" fill="#fff">USB drive</text>
         <text x="148" y="164">Ubuntu</text>
         <text x="148" y="194">Windows Boot Manager</text>
         <text x="144" y="244" fontSize="14">↑↓ to move, Enter to select</text>
       </g>
-      <path d="M560 250c60 0 40 76 96 76" fill="none" stroke="#0b0d2e" strokeWidth="7" />
-      <rect x="630" y="272" width="150" height="70" rx="20" fill="#9a9dab" />
+      <path d="M560 250c60 0 40 76 96 76" fill="none" stroke="#6b717d" strokeWidth="7" />
+      <rect x="630" y="272" width="150" height="70" rx="20" fill="#878d99" />
       <rect x="630" y="264" width="150" height="70" rx="20" fill="url(#case)" />
-      <rect x="667" y="273" width="76" height="50" rx="6" fill="#0b0d2e" />
-      <rect x="667" y="273" width="76" height="14" rx="6" fill="#1f2bd6" />
-      <rect x="674" y="294" width="34" height="5" fill="#7dffb0" /><rect x="674" y="305" width="52" height="5" fill="#fff" />
-      <rect x="780" y="286" width="5" height="26" rx="2.5" fill="#0b0d2e" />
-      <rect x="812" y="102" width="122" height="246" rx="22" fill="#0b0d2e" />
-      <rect x="818" y="108" width="110" height="234" rx="17" fill="#fff" />
-      <rect x="818" y="140" width="110" height="66" fill="#e6e8fc" />
-      <rect x="826" y="156" width="58" height="9" fill="#1f2bd6" />
-      <rect x="826" y="171" width="42" height="5" fill="#7c86ff" />
-      <rect x="826" y="182" width="66" height="5" fill="#7c86ff" />
-      <g fill="#e4e5ec">
+      <rect x="667" y="273" width="76" height="50" rx="6" fill="#1a1c1f" />
+      <rect x="667" y="273" width="76" height="14" rx="6" fill="#3d5afe" />
+      <rect x="674" y="294" width="34" height="5" fill="#8fb0ff" /><rect x="674" y="305" width="52" height="5" fill="#fff" />
+      <rect x="780" y="286" width="5" height="26" rx="2.5" fill="#1a1c1f" />
+      <rect x="812" y="102" width="122" height="246" rx="22" fill="#4b505a" />
+      <rect x="818" y="108" width="110" height="234" rx="17" fill="#1a1c1f" />
+      <rect x="818" y="140" width="110" height="66" fill="#2b3040" />
+      <rect x="826" y="156" width="58" height="9" fill="#3d5afe" />
+      <rect x="826" y="171" width="42" height="5" fill="#8fa2ff" />
+      <rect x="826" y="182" width="66" height="5" fill="#8fa2ff" />
+      <g fill="#3a3e46">
         <rect x="859" y="222" width="28" height="24" rx="7" /><rect x="827" y="250" width="28" height="24" rx="7" />
         <rect x="891" y="250" width="28" height="24" rx="7" /><rect x="859" y="278" width="28" height="24" rx="7" />
       </g>
-      <rect x="859" y="250" width="28" height="24" rx="7" fill="#1f2bd6" />
+      <rect x="859" y="250" width="28" height="24" rx="7" fill="#3d5afe" />
     </svg>
   );
 }
@@ -87,15 +87,15 @@ const FAQ = [
 export default function Home() {
   return (
     <div className="bg-surface-900 text-surface-50">
-      <section className="overflow-hidden bg-[#1f2bd6] text-white">
+      <section className="overflow-hidden bg-surface-950">
         <div className="mx-auto max-w-6xl px-5 pt-16 text-center sm:pt-24">
-          <h1 className="mx-auto max-w-3xl text-balance text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl">Your PC won’t start. Your phone can fix it.</h1>
-          <p className="mx-auto mt-5 max-w-2xl text-lg leading-relaxed">Yaver Box shows your PC’s screen on your phone and works as its keyboard and mouse, before Windows, Linux or macOS has even loaded.</p>
+          <h1 className="mx-auto max-w-3xl text-balance text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl">Your PC won’t start. <span className="text-brand dark:text-[#8fa2ff]">Your phone can fix it.</span></h1>
+          <p className="mx-auto mt-5 max-w-2xl text-lg leading-relaxed text-surface-300">Yaver Box shows your PC’s screen on your phone and works as its keyboard and mouse, before Windows, Linux or macOS has even loaded.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/download" className="rounded-full bg-white px-7 py-3.5 text-base font-semibold text-[#1f2bd6] hover:bg-[#e6e8fc] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white">Get the app</Link>
-            <a href={PLANS} className="rounded-full border-2 border-white px-7 py-3 text-base font-semibold hover:bg-[#1822b0] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white">Build your own box</a>
+            <Link href="/download" className="rounded-full bg-brand px-7 py-3.5 text-base font-semibold text-brand-fg hover:opacity-90 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-brand">Get the app</Link>
+            <a href={PLANS} className="rounded-full border-2 border-surface-600 px-7 py-3 text-base font-semibold hover:bg-surface-850 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-brand">Build your own box</a>
           </div>
-          <p className="mt-4 text-base">The box is in development and not on sale yet.</p>
+          <p className="mt-4 text-base text-surface-300">The box is in development and not on sale yet.</p>
           <div className="mt-8"><Scene /></div>
         </div>
       </section>
@@ -107,11 +107,11 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="always" className="bg-[#0f1678] text-white">
+      <section id="always" className="bg-surface-850">
         <div className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
           <h2 className="max-w-3xl text-balance text-3xl font-bold tracking-tight sm:text-4xl">Still there when the internet or the power is not</h2>
           <div className="mt-10 grid gap-10 md:grid-cols-3">
-            {ALWAYS.map((a) => <div key={a.title}><h3 className="text-xl font-semibold">{a.title}</h3><p className="mt-2 text-lg leading-relaxed">{a.text}</p></div>)}
+            {ALWAYS.map((a) => <div key={a.title}><h3 className="text-xl font-semibold">{a.title}</h3><p className="mt-2 text-lg leading-relaxed text-surface-300">{a.text}</p></div>)}
           </div>
         </div>
       </section>
@@ -148,9 +148,9 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="bg-[#1f2bd6] px-5 py-16 text-center text-white sm:py-20">
+      <section className="bg-surface-850 px-5 py-16 text-center sm:py-20">
         <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Be ready before the next black screen</h2>
-        <Link href="/download" className="mt-7 inline-block rounded-full bg-white px-7 py-3.5 text-base font-semibold text-[#1f2bd6] hover:bg-[#e6e8fc]">Get the app</Link>
+        <Link href="/download" className="mt-7 inline-block rounded-full bg-brand px-7 py-3.5 text-base font-semibold text-brand-fg hover:opacity-90 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-brand">Get the app</Link>
       </section>
     </div>
   );

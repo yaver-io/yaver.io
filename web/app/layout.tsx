@@ -56,19 +56,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         {/*
           Apply the saved theme before React hydrates so the page doesn't
-          flash the default palette first. Light is the default; only a
-          saved "dark" changes it. Mirrors ThemeProvider's localStorage contract.
+          flash the default palette first. Dark gray is the default; only a
+          saved "light" changes it. Mirrors ThemeProvider's localStorage contract.
         */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
               try {
-                var t = localStorage.getItem('theme');
-                if (t === 'dark') document.documentElement.classList.add('dark');
+                if (localStorage.getItem('yaver_theme') === 'light') document.documentElement.classList.remove('dark');
               } catch (e) {}
               try {
                 if (new URLSearchParams(window.location.search).get('embed') === 'mobile') {

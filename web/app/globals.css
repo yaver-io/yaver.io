@@ -101,28 +101,27 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
   }
 
   .dark {
-    /* Neutral grays — no blue/slate tint. Top of scale is light text,
-       bottom is near-black background. */
-    --surface-50: 245 245 245;
-    --surface-100: 229 229 229;
-    --surface-200: 212 212 212;
-    --surface-300: 163 163 163;
-    --surface-400: 115 115 115;
-    --surface-500: 82 82 82;
-    --surface-600: 64 64 64;
-    --surface-700: 38 38 38;
-    --surface-800: 28 28 28;
-    --surface-850: 22 22 22;
-    --surface-900: 16 16 16;
-    --surface-950: 9 9 9;
+    /* Dark gray, not black. Top of scale is light text, bottom is the page. */
+    --surface-50: 246 247 249;
+    --surface-100: 232 234 238;
+    --surface-200: 215 218 224;
+    --surface-300: 192 197 206;
+    --surface-400: 163 169 180;
+    --surface-500: 125 132 144;
+    --surface-600: 91 97 108;
+    --surface-700: 70 75 84;
+    --surface-800: 55 59 66;
+    --surface-850: 47 50 57;
+    --surface-900: 40 43 48;      /* #282B30 */
+    --surface-950: 32 34 38;      /* #202226 */
     --selection-bg: rgba(160, 160, 160, 0.28);
 
     /* Semantic tokens — dark. Solid stays the same hue but slightly
        lighter; soft variants use translucent overlays so they blend
        with the dark surface stack. */
-    --brand: 74 86 240;           /* #4A56F0 */
+    --brand: 61 90 254;           /* #3D5AFE */
     --brand-fg: 255 255 255;
-    --brand-soft: 27 31 84;
+    --brand-soft: 44 54 102;
     --brand-soft-fg: 184 190 255;
     --success: 34 197 94;         /* #22C55E */
     --success-fg: 5 30 12;

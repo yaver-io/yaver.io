@@ -9,23 +9,23 @@ const ThemeContext = createContext<{
   theme: Theme;
   toggle: () => void;
   setTheme: (theme: Theme) => void;
-}>({ theme: "light", toggle: () => {}, setTheme: () => {} });
+}>({ theme: "dark", toggle: () => {}, setTheme: () => {} });
 
 export function useTheme() {
   return useContext(ThemeContext);
 }
 
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("light");
+  const [theme, setTheme] = useState<Theme>("dark");
   const [mounted, setMounted] = useState(false);
   const localMutation = useRef(0);
 
   useEffect(() => {
-    const stored = localStorage.getItem("theme") as Theme | null;
+    const stored = localStorage.getItem("yaver_theme") as Theme | null;
     if (stored) {
       setTheme(stored);
     }
-    // Default is light — no system preference override
+    // Default is dark gray — no system preference override
     setMounted(true);
   }, []);
 
@@ -47,7 +47,10 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
       const row = data?.settings?.appearanceThemeBySurface?.find?.(
         (item: { surface?: string }) => item.surface === "web",
       );
-      if (row?.theme === "light" || row?.theme === "dark") setTheme(row.theme);
+      if (row?.theme === "light" || row?.theme === "dark") {
+        localStorage.setItem("yaver_theme", row.theme);
+        setTheme(row.theme);
+      }
     }).catch(() => {
       // Offline keeps the cached local preference; appearance is never a gate.
     });
@@ -62,11 +65,12 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     } else {
       root.classList.remove("dark");
     }
-    localStorage.setItem("theme", theme);
   }, [theme, mounted]);
 
   const chooseTheme = useCallback((next: Theme) => {
     localMutation.current += 1;
+    // Saved only on a real choice; the old "theme" key was written for everybody.
+    localStorage.setItem("yaver_theme", next);
     setTheme(next);
     const token = localStorage.getItem("yaver_auth_token");
     if (!token) return;
