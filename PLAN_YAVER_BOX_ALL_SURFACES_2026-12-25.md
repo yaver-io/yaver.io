@@ -100,6 +100,25 @@ Audit of the current state: `AUDIT_BOX_PIVOT_ALL_SURFACES_2026-12-25.md`.
    terminal): one small backend table, owner-only read, deleted with the box. Needs the owner's yes
    to deploy the backend.
 8. **Phones list:** see and remove phones that may use the box without internet.
+9. **Rescue drive (owner idea 25.12):** the box shows the PC a USB stick that it can plug in and
+   pull out by software, so a PC that no longer starts can be repaired or get a fresh system
+   (Ubuntu and others) from far away, by the owner or by the AI tool he started.
+   - How: the Raspberry Pi 4 acts as a USB device only on its USB-C power port (`dwc2` +
+     `libcomposite`, mass storage function). So: a power/data splitter on that port, power from the
+     supply, data to the PC. Plug in = bind the image file, pull out = unbind. Not through the
+     stick: it is USB full speed (about 1 MB/s), an installer would take hours.
+   - Images live on the box (`/var/lib/yaver/images`), listed in the app. Kinds: installer
+     (read-only), rescue system, and an empty writable drive to take files off the PC before a
+     reinstall.
+   - Flow: plug in the drive → restart with the power button → boot menu key (table per maker:
+     F12, F9, Esc …) → read the picture → pick the drive → repair or install → pull out → restart.
+   - Order is always repair first (file system check, boot repair), copy files second, reinstall
+     last. A step that erases a disk needs a yes in the app that names the disk and its size.
+   - Limits to say in the app: a BIOS password or USB boot switched off in the BIOS stops it;
+     a large image over the SIM costs data, so download on Wi-Fi or cable.
+   - Later: the same port can also be keyboard and mouse, which would make the stick optional.
+     Decide after the first box test, not now.
+   - First test target: the office PC that stopped at the `(initramfs)` prompt.
 
 ### Phase 2: phone app (iOS + Android), the main surface
 
