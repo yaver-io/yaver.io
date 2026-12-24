@@ -9,17 +9,18 @@ import { useDevice } from "../src/context/DeviceContext";
 import { getConvexSiteUrlSync } from "../src/lib/backendConfig";
 import { askBoxServer, type Allowance, type BoxPerson, type PowerState } from "../src/lib/boxAccess";
 import { connectBox, findBoxes } from "../src/lib/boxLink";
-import { BoxError, BoxSetup, boxKeyName, type BoxHotspot, type HotspotMode } from "../src/lib/boxSetup";
+import { BoxError, BoxSetup, boxKeyName, type BoxHotspot, type BoxNetwork, type HotspotMode, type NetworkStep } from "../src/lib/boxSetup";
 import { controlProblem } from "../src/lib/pcRescue";
 import { quicClient } from "../src/lib/quic";
 import { BLUE, Button, Card, Field, Line, Note, Page, Problem } from "../src/components/HomeKit";
 
-type Part = "" | "people" | "power" | "hotspot" | "name";
+type Part = "" | "network" | "people" | "power" | "hotspot" | "name";
 const MODES: { id: HotspotMode; title: string; text: string }[] = [
   { id: "auto", title: "When there is no Wi-Fi", text: "Best for most people" },
   { id: "on", title: "Always", text: "The box keeps its own Wi-Fi on" },
   { id: "off", title: "Never", text: "" },
 ];
+const USING = { cable: "Home cable", wifi: "Home Wi-Fi", sim: "SIM", none: "Nothing" };
 const words = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Try again.");
 
 /** Hotspot settings travel by Bluetooth, so they work when the box has no internet. */
@@ -55,6 +56,9 @@ export default function BoxScreen() {
   const [mac, setMac] = useState("");
   const [hotspot, setHotspot] = useState<BoxHotspot | null>(null);
 
+  const [network, setNetwork] = useState<BoxNetwork | null>(null);
+  const [steps, setSteps] = useState<NetworkStep[] | null>(null);
+
   const ask = useCallback(<T,>(body: object) => askBoxServer<T>(getConvexSiteUrlSync(), token, { deviceId: id, ...body }), [id, token]);
   const run = useCallback(async (what: string, work: () => Promise<void>) => {
     setBusy(what);
@@ -87,6 +91,45 @@ export default function BoxScreen() {
   const openPower = () => { show("power"); void run("power", async () => { const p = await power_("/kvm/power"); setPower(p); setCable(p.cable); setMac(p.mac ?? ""); }); };
   const openHotspot = () => { show("hotspot"); void run("hotspot", async () => setHotspot(await besideBox(box.name, (b) => b.hotspot()))); };
 
+  const openNetwork = () => { setSteps(null); show("network"); void run("network", async () => setNetwork(await besideBox(box.name, (b) => b.network()))); };
+  const changeNetwork = (what: string, change: { forPc?: boolean; simForPc?: boolean }) => {
+    void run(what, async () => setNetwork(await besideBox(box.name, (b) => b.setNetwork(change))));
+  };
+
+  if (part === "network") {
+    const pcText = !network ? "" : !network.pcPort ? "Add a second network port to the box"
+      : network.swapped ? "The cables are swapped: put the home cable in the other port, then switch this on again"
+      : network.pcConnected ? "The PC is connected" : "Connect a cable from the box to the PC";
+    return (
+      <Page title="Internet" text="Home internet goes into the box and on to the PC. With a SIM, both stay online when home internet stops." back={back}
+        foot={network || problem ? <Button label={network ? "Check the connection" : "Try again"} busy={busy === "check" || busy === "network"} onPress={network
+          ? () => { void run("check", async () => setSteps(await besideBox(box.name, (b) => b.networkCheck()))); } : openNetwork} /> : undefined}>
+        {problem ? <Problem>{problem}</Problem> : null}
+        {network ? (
+          <>
+            <Card>
+              <Line title="Using now" end={USING[network.using]} />
+              <Line title="Internet" end={network.online ? "Works" : "No internet"} />
+              <Line title="SIM" text={network.sim ? undefined : "Optional: plug in a USB SIM stick"} end={network.sim ? "Ready" : "None"} />
+            </Card>
+            <Card>
+              {([["forPc", "Internet for the PC", pcText], ["simForPc", "PC may use the SIM", "Its downloads and updates use your SIM data too"]] as const).map(([what, title, text]) => (
+                <View key={what} style={{ minHeight: 58, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: c.textPrimary, fontSize: 17, fontWeight: "600" }}>{title}</Text>
+                    <Text style={{ color: c.textMuted, fontSize: 15 }}>{busy === what ? "Saving" : text}</Text>
+                  </View>
+                  <Switch accessibilityLabel={title} value={what === "forPc" ? network.forPc && !network.swapped : network.simForPc} disabled={busy !== ""}
+                    onValueChange={(on) => changeNetwork(what, { [what]: on })} trackColor={{ true: BLUE }} />
+                </View>
+              ))}
+            </Card>
+          </>
+        ) : busy ? <Note>Connecting by Bluetooth. Stay next to the box.</Note> : null}
+        {steps ? <Card>{steps.map((s) => <Line key={s.name} title={s.name} text={s.help || undefined} end={s.ok ? s.value : `✕ ${s.value}`} />)}</Card> : null}
+      </Page>
+    );
+  }
   if (part === "people") {
     return (
       <Page title="People" text={`They can see and control the PC on ${title}, and turn it on or off. They can't change the box.`} back={back}>
@@ -167,6 +210,7 @@ export default function BoxScreen() {
       <Card>
         <Line title="People" text="Give others access to this PC" end={people ? `${people.length || "Only you"}  ›` : "›"} onPress={() => show("people")} />
         <Line title="Turning the PC on" text="Power cable or network" end="›" onPress={openPower} />
+        <Line title="Internet" text="Home, SIM and the PC's cable" end="›" onPress={openNetwork} />
         <Line title="Box hotspot" text="For places without Wi-Fi" end="›" onPress={openHotspot} />
         <Line title="Name" end={`${title}  ›`} onPress={() => { setName(title); show("name"); }} />
         <Line title="Change Wi-Fi" end="›" onPress={() => router.push("/add-box")} />

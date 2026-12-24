@@ -1,6 +1,8 @@
 // Pure helpers for the PC rescue screen (HDMI capture + USB keyboard/mouse).
 // No React Native imports, so the rules are testable with node --test.
 
+import type { Stroke } from "./pcKeys.ts";
+
 export type Modifier = "ctrl" | "alt" | "shift" | "win";
 export const MODIFIERS: readonly Modifier[] = ["ctrl", "alt", "shift", "win"];
 
@@ -21,12 +23,16 @@ export const KEYS: readonly { key: string; label: string }[] = [
   { key: "pageup", label: "PgUp" },
   { key: "pagedown", label: "PgDn" },
   { key: "insert", label: "Ins" },
+  { key: "win", label: "Win" },
+  { key: "capslock", label: "Caps" },
+  { key: "printscreen", label: "PrtSc" },
+  { key: "menu", label: "Menu" },
 ];
 
 /** Keys PCs commonly read right after power-on. */
 export const START_KEYS = ["f2", "delete", "f12", "f10", "f9", "f8", "f11", "f1", "esc"] as const;
 
-export type KvmAction = Record<string, string | number | boolean>;
+export type KvmAction = Record<string, string | number | boolean | Stroke[]>;
 
 /** Which key each make reads after power-on: one-time boot menu, and BIOS setup.
  *  These are the usual keys; single models differ, so the screen always lets
@@ -60,19 +66,6 @@ export const RESTART_CHORD: KvmAction = { kind: "key", key: "ctrl+alt+delete", k
 export function chord(key: string, mods: readonly Modifier[]): KvmAction {
   const held = MODIFIERS.filter((m) => mods.includes(m));
   return { kind: "key", key: [...held, key].join("+") };
-}
-
-/** Splits text into stick-sized pieces. Returns the first character the US
- *  keyboard layout cannot type instead of silently typing something else. */
-export function textActions(text: string): { actions: KvmAction[]; unsupported?: string } {
-  for (const ch of text) {
-    const code = ch.codePointAt(0) ?? 0;
-    if (code > 0x7e || (code < 0x20 && ch !== "\n" && ch !== "\t")) return { actions: [], unsupported: ch };
-  }
-  const actions: KvmAction[] = [];
-  // 64 keeps one request short enough that the 10 s lease cannot lapse in it.
-  for (let i = 0; i < text.length; i += 64) actions.push({ kind: "text", text: text.slice(i, i + 64) });
-  return { actions };
 }
 
 export type PointerEvent =
@@ -115,6 +108,8 @@ const PROBLEMS: Record<string, { message: string; retry: boolean }> = {
   KVM_AUTH_REQUIRED: { message: "The USB stick refused this box. Pair it again.", retry: false },
   KVM_KEY_UNSUPPORTED: { message: "The USB stick's software is too old for this key. Update it.", retry: false },
   KVM_ACTION_UNSUPPORTED: { message: "The USB stick's software is too old for this. Update it.", retry: false },
+  KVM_KEYS_ONLY: { message: "The PC is in its BIOS, which only listens to keys. Use the arrows and Enter.", retry: false },
+  KVM_POWER_DID_NOT_WAKE: { message: "The PC did not wake up. Add the power cable or its network address under Power in the box settings.", retry: false },
   KVM_TEXT_LAYOUT_UNSUPPORTED: { message: "The USB stick can't type one of these characters.", retry: false },
   KVM_CAPTURE_NO_FRAME: { message: "No picture. Check the HDMI cable and that the PC is on.", retry: true },
   KVM_CAPTURE_START_FAILED: { message: "The capture card didn't start. Unplug it and plug it in again.", retry: true },

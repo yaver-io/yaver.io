@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { KEYS, PC_MAKES, RESTART_CHORD, START_KEYS, START_MS, chord, controlProblem, moveAction, pointerAction, startKey, textActions } from "./pcRescue.ts";
+import { KEYS, PC_MAKES, RESTART_CHORD, START_KEYS, START_MS, chord, controlProblem, moveAction, pointerAction, startKey } from "./pcRescue.ts";
 
 test("every key the phone offers exists in the stick firmware", () => {
   const fw = fs.readFileSync(new URL("../../../hardware/yaver-physical-kvm/firmware/src/main.cpp", import.meta.url), "utf8");
@@ -30,11 +30,6 @@ test("start-up keys are ones the stick can press, and survive the restart", () =
 test("chords keep modifier order", () => {
   assert.deepEqual(chord("delete", ["alt", "ctrl"]), { kind: "key", key: "ctrl+alt+delete" });
   assert.deepEqual(chord("f2", []), { kind: "key", key: "f2" });
-});
-
-test("text is split and never typed wrongly", () => {
-  assert.equal(textActions("a".repeat(130)).actions.length, 3);
-  assert.deepEqual(textActions("sudo ş"), { actions: [], unsupported: "ş" });
 });
 
 test("pointer events outside the picture are dropped", () => {

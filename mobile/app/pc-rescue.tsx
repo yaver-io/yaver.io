@@ -22,16 +22,20 @@ import { quicClient } from "../src/lib/quic";
 import { AppBackButton } from "../src/components/AppBackButton";
 import {
   KEYS, MODIFIERS, PC_MAKES, RESTART_CHORD, START_KEYS, START_MS, chord, controlProblem, keyLabel, moveAction,
-  pointerAction, startKey, textActions,
+  pointerAction, startKey,
   type ControlProblem, type KvmAction, type Modifier, type StartGoal,
 } from "../src/lib/pcRescue";
+import {
+  CHECK_LIST, DEFAULT_SETUP, LAYOUTS, OPEN_LIST, PC_SYSTEMS, TMUX_LIST, checkSteps, openSteps, strokeSteps, tmuxSteps, typeStrokes,
+  type PcSetup, type Step,
+} from "../src/lib/pcKeys";
 
 const HEARTBEAT_MS = 4000; // the stick drops a session after 10 s of silence
 const RETRY_MS = 2500;
 const MENU_KEYS = ["esc", "tab", "space", "f10", "pageup", "pagedown"];
-type Panel = "mouse" | "keys" | "start";
+type Panel = "open" | "mouse" | "keys" | "start";
 const PANELS: { id: Panel; label: string }[] = [
-  { id: "mouse", label: "Mouse" }, { id: "keys", label: "Keys" }, { id: "start", label: "Start-up" },
+  { id: "open", label: "Open" }, { id: "mouse", label: "Mouse" }, { id: "keys", label: "Keys" }, { id: "start", label: "Start-up" },
 ];
 
 class KvmError extends Error {
@@ -94,21 +98,33 @@ function startVideo(servers){endVideo();if(!window.RTCPeerConnection){post({type
   else if(++still>=(video?6:20))endVideo()},1000);
  }catch(e){endVideo()}}
 function answerVideo(sdp){if(pc)pc.setRemoteDescription({type:'answer',sdp:sdp}).catch(endVideo)}
-function pt(t){var w=video?v.videoWidth:s.naturalWidth,h=video?v.videoHeight:s.naturalHeight,k=Math.min(innerWidth/w,innerHeight/h);
+// Pinch to zoom: the picture is moved by CSS, and pt() undoes that for taps.
+var z=1,zx=0,zy=0;
+function place(){zx=Math.min(0,Math.max(innerWidth*(1-z),zx));zy=Math.min(0,Math.max(innerHeight*(1-z),zy));
+ var c='translate('+zx+'px,'+zy+'px) scale('+z+')';s.style.transform=c;v.style.transform=c}
+s.style.transformOrigin=v.style.transformOrigin='0 0';
+function pt(q){var t={clientX:(q.clientX-zx)/z,clientY:(q.clientY-zy)/z},w=video?v.videoWidth:s.naturalWidth,h=video?v.videoHeight:s.naturalHeight,k=Math.min(innerWidth/w,innerHeight/h);
  return {x:Math.floor((t.clientX-(innerWidth-w*k)/2)/k),y:Math.floor((t.clientY-(innerHeight-h*k)/2)/k),w:w,h:h}}
-var a=null,moved=false,two=false,held=false,wy=0,lp=null;
+var a=null,moved=false,two=false,held=false,wy=0,lp=null,g=null,last=null;
+function grip(e){var p=e.touches[0],q=e.touches[1];return{d:Math.hypot(p.clientX-q.clientX,p.clientY-q.clientY),x:(p.clientX+q.clientX)/2,y:(p.clientY+q.clientY)/2}}
 document.addEventListener('touchstart',function(e){e.preventDefault();clearTimeout(lp);
- if(e.touches.length>1){two=true;wy=e.touches[0].clientY;return}
+ if(e.touches.length>1){two=true;g=grip(e);g.z=z;g.pinch=z>1;wy=g.y;return}
  two=false;moved=false;held=false;a=e.touches[0];
  lp=setTimeout(function(){if(!moved&&!two&&live){held=true;var p=pt(a);post({type:'tap',button:'right',x:p.x,y:p.y,w:p.w,h:p.h})}},600)
 },{passive:false});
 document.addEventListener('touchmove',function(e){e.preventDefault();var t=e.touches[0];
- if(two){var d=Math.trunc((wy-t.clientY)/24);if(d){post({type:'wheel',delta:-d});wy=t.clientY}return}
+ if(two){if(e.touches.length<2||!g)return;var n=grip(e);
+  if(Math.abs(n.d-g.d)>24)g.pinch=true;
+  if(g.pinch){var k=Math.min(6,Math.max(1,g.z*n.d/g.d));zx=n.x-(g.x-zx)*k/z;zy=n.y-(g.y-zy)*k/z;z=k;g.x=n.x;g.y=n.y;place();return}
+  var d=Math.trunc((wy-n.y)/24);if(d){post({type:'wheel',delta:-d});wy=n.y}return}
  if(a&&(Math.abs(t.clientX-a.clientX)>8||Math.abs(t.clientY-a.clientY)>8)){moved=true;clearTimeout(lp)}
 },{passive:false});
 document.addEventListener('touchend',function(e){e.preventDefault();clearTimeout(lp);
  if(e.touches.length||!a)return;var from=a;a=null;if(two||held||!live)return;
- var p=pt(from);if(!moved){post({type:'tap',button:'left',x:p.x,y:p.y,w:p.w,h:p.h});return}
+ var p=pt(from),now=Date.now();
+ // The second tap of a double tap lands a little beside the first; the PC wants the same spot.
+ if(!moved){if(last&&now-last.t<450&&Math.hypot(from.clientX-last.cx,from.clientY-last.cy)<30)p=last.p;
+  last={t:now,cx:from.clientX,cy:from.clientY,p:p};post({type:'tap',button:'left',x:p.x,y:p.y,w:p.w,h:p.h});return}
  var q=pt(e.changedTouches[0]);post({type:'drag',x:p.x,y:p.y,x2:q.x,y2:q.y,w:p.w,h:p.h})
 },{passive:false});
 document.addEventListener('touchcancel',function(){clearTimeout(lp);a=null});
@@ -142,7 +158,10 @@ export default function PcRescueScreen() {
   const [problem, setProblem] = useState<ControlProblem | null>(null);
   const [mods, setMods] = useState<Modifier[]>([]);
   const [text, setText] = useState("");
-  const [panel, setPanel] = useState<Panel>("mouse");
+  const [panel, setPanel] = useState<Panel>("open");
+  const [setup, setSetup] = useState<PcSetup>(DEFAULT_SETUP);
+  const [running, setRunning] = useState<string | null>(null);
+  const [holding, setHolding] = useState(false);
   const [goal, setGoal] = useState<StartGoal>("boot");
   const [make, setMake] = useState<string | null>(null);
   const [byHand, setByHand] = useState(false);
@@ -210,6 +229,7 @@ export default function PcRescueScreen() {
   const setSession = useCallback((id: string | null) => {
     sessionRef.current = id;
     setSessionId(id);
+    if (!id) setHolding(false); // the stick lets go when control ends
   }, []);
 
   useEffect(() => {
@@ -231,12 +251,16 @@ export default function PcRescueScreen() {
     setHandKey(null);
     setInMenu(false);
     setMake(null);
+    setSetup(DEFAULT_SETUP);
     setPageReady(false);
     setPowerOpen(false);
     setPower(null);
     stopRepeatLabel();
     if (!deviceId) return;
     let gone = false;
+    AsyncStorage.getItem(`pc-setup:${deviceId}`)
+      .then((v) => { if (!gone && v) setSetup({ ...DEFAULT_SETUP, ...JSON.parse(v) }); })
+      .catch(() => {});
     AsyncStorage.getItem(`pc-rescue-make:${deviceId}`)
       .then((v) => { if (!gone && v) setMake((m) => m ?? v); })
       .catch(() => {});
@@ -365,25 +389,57 @@ export default function PcRescueScreen() {
     ]);
   }, [send]);
 
+  // Several presses in a row, for example to open a program. Stops at the first
+  // one that fails, and when control or the PC changes.
+  const runningRef = useRef(false);
+  const runSteps = useCallback(async (name: string, steps: Step[]): Promise<boolean> => {
+    const session = sessionRef.current;
+    if (runningRef.current || !session) return false;
+    runningRef.current = true;
+    setRunning(name);
+    stopRepeatLabel();
+    try {
+      for (const step of steps) {
+        if (sessionRef.current !== session) return false;
+        if ("waitMs" in step) await new Promise((r) => setTimeout(r, step.waitMs));
+        else if (!(await send({ kind: "strokes", strokes: step.strokes }))) return false;
+      }
+      return true;
+    } finally {
+      runningRef.current = false;
+      setRunning(null);
+    }
+  }, [send, stopRepeatLabel]);
+
+  const changeSetup = useCallback((next: PcSetup) => {
+    setSetup(next);
+    if (deviceId) AsyncStorage.setItem(`pc-setup:${deviceId}`, JSON.stringify(next)).catch(() => {});
+  }, [deviceId]);
+
   const typeText = useCallback(async () => {
-    const { actions, unsupported } = textActions(text);
+    const { strokes, unsupported } = typeStrokes(text, setup, mods);
     if (unsupported) {
-      setProblem({ code: "KVM_TEXT_LAYOUT_UNSUPPORTED", message: `The USB stick can't type "${unsupported}". Nothing was typed.`, retry: false });
+      setProblem({ code: "KVM_TEXT_LAYOUT_UNSUPPORTED", message: `This PC's keyboard has no key for "${unsupported}". Nothing was typed.`, retry: false });
       return;
     }
-    stopRepeatLabel();
-    for (const a of actions) if (!(await send(a))) return; // keep the text so nothing is lost
+    if (!(await runSteps("type", strokeSteps(strokes)))) return; // keep the text so nothing is lost
     setText("");
-  }, [send, stopRepeatLabel, text]);
+    setMods([]);
+  }, [mods, runSteps, setup, text]);
 
   const click = useCallback((button: "left" | "right" | "middle") => {
     stopRepeatLabel();
     void send({ kind: "click", button });
   }, [send, stopRepeatLabel]);
 
+  const hold = useCallback(async () => {
+    stopRepeatLabel();
+    if (await send({ kind: "button", button: "left", down: !holding })) setHolding(!holding);
+  }, [holding, send, stopRepeatLabel]);
+
   // Touchpad: movement piles up while one step is in flight, so a slow network
   // makes the pointer jump further instead of falling behind.
-  const pad = useRef({ x: 0, y: 0, lastX: 0, lastY: 0, busy: false });
+  const pad = useRef({ x: 0, y: 0, lastX: 0, lastY: 0, busy: false, fingers: 1, wheel: 0 });
   const flushPad = useCallback(async () => {
     const p = pad.current;
     if (p.busy) return;
@@ -404,17 +460,27 @@ export default function PcRescueScreen() {
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false, // the page must not scroll away
-    onPanResponderGrant: () => { pad.current.lastX = 0; pad.current.lastY = 0; stopRepeatLabel(); },
+    onPanResponderGrant: () => { Object.assign(pad.current, { lastX: 0, lastY: 0, fingers: 1, wheel: 0 }); stopRepeatLabel(); },
     onPanResponderMove: (_e, g) => {
       const p = pad.current;
+      if (g.numberActiveTouches > 1 || p.fingers > 1) { // two fingers scroll, until all are lifted
+        p.fingers = 2;
+        p.wheel += g.dy - p.lastY;
+        p.lastX = g.dx;
+        p.lastY = g.dy;
+        const delta = Math.trunc(p.wheel / 18);
+        const action = delta ? pointerAction({ type: "wheel", delta }) : null;
+        if (action) { p.wheel -= delta * 18; void send(action); }
+        return;
+      }
       p.x += (g.dx - p.lastX) * 1.6;
       p.y += (g.dy - p.lastY) * 1.6;
       p.lastX = g.dx;
       p.lastY = g.dy;
       void flushPad();
     },
-    onPanResponderRelease: (_e, g) => { if (Math.abs(g.dx) < 5 && Math.abs(g.dy) < 5) click("left"); },
-  }), [click, flushPad, stopRepeatLabel]);
+    onPanResponderRelease: (_e, g) => { if (pad.current.fingers === 1 && Math.abs(g.dx) < 5 && Math.abs(g.dy) < 5) click("left"); },
+  }), [click, flushPad, send, stopRepeatLabel]);
 
   const askCtrlAltDel = useCallback(() => {
     Alert.alert("Send Ctrl+Alt+Del?", "Some PCs restart at once and lose unsaved work.", [
@@ -591,15 +657,37 @@ export default function PcRescueScreen() {
           <Text style={[styles.hint, { color: c.textMuted }]}>You're only watching. Tap Control to use this PC.</Text>
         ) : null}
 
+        {panel === "open" ? (
+          <View style={styles.step}>
+            <Text style={[styles.label, { color: c.textPrimary }]}>Open on the PC</Text>
+            <View style={styles.pick}>
+              {OPEN_LIST.map((o) => key(running === o.id ? "Opening…" : o.label, () => { void runSteps(o.id, openSteps(o.id, setup)); }, running === o.id, o.id))}
+            </View>
+            <Text style={[styles.label, { color: c.textPrimary }]}>tmux</Text>
+            <View style={styles.pick}>
+              {TMUX_LIST.map((t) => key(t.label, () => { void runSteps(t.id, tmuxSteps(t.id, setup)); }, running === t.id, `tmux-${t.id}`))}
+            </View>
+            <Text style={[styles.label, { color: c.textPrimary }]}>Check the PC</Text>
+            <View style={styles.pick}>
+              {CHECK_LIST.map((k) => key(k.label, () => { void runSteps(k.id, checkSteps(k.id, setup)); }, running === k.id, `check-${k.id}`))}
+            </View>
+            <Text style={[styles.label, { color: c.textPrimary }]}>This PC runs</Text>
+            <View style={styles.pick}>{PC_SYSTEMS.map((o) => choice(o.label, setup.os === o.id, () => changeSetup({ ...setup, os: o.id })))}</View>
+            <Text style={[styles.label, { color: c.textPrimary }]}>Its keyboard</Text>
+            <View style={styles.pick}>{LAYOUTS.map((l) => choice(l.label, setup.layout === l.id, () => changeSetup({ ...setup, layout: l.id })))}</View>
+          </View>
+        ) : null}
+
         {panel === "mouse" ? (
           <>
             <View {...(ready ? touchpad.panHandlers : {})} accessibilityLabel="Touchpad"
               style={[styles.pad, { borderColor: c.border, backgroundColor: c.bgCard, opacity: ready ? 1 : 0.45 }]}>
-              <Text style={{ color: c.textMuted, fontSize: 16 }}>Slide to move, tap to click</Text>
+              <Text style={{ color: c.textMuted, fontSize: 16, lineHeight: 24, textAlign: "center" }}>Slide to move, tap to click{"\n"}Two fingers to scroll</Text>
             </View>
             <View style={styles.clicks}>
               {key("Left click", () => click("left"))}
               {key("Right click", () => click("right"))}
+              {key(holding ? "Let go" : "Hold", () => { void hold(); }, holding, "hold")}
             </View>
           </>
         ) : null}
@@ -610,7 +698,7 @@ export default function PcRescueScreen() {
               <TextInput value={text} onChangeText={setText} placeholder="Type or paste, then send" placeholderTextColor={c.textMuted}
                 autoCapitalize="none" autoCorrect={false} spellCheck={false} multiline
                 style={[styles.input, { color: c.textPrimary, borderColor: c.border }]} />
-              {key("Send", () => { void typeText(); })}
+              {key(running === "type" ? "Typing…" : "Send", () => { void typeText(); }, false, "send")}
             </View>
             <View style={styles.wrap}>
               {MODIFIERS.map((m) => key(m === "win" ? "Win" : m[0].toUpperCase() + m.slice(1),

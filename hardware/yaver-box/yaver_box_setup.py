@@ -33,6 +33,10 @@ AGENT_DIR = Path(os.environ.get("YAVER_BOX_AGENT_DIR", "/var/lib/yaver/.yaver"))
 STATE_DIR = Path(os.environ.get("YAVER_BOX_STATE_DIR", "/var/lib/yaver-box"))
 PROFILES = Path("/etc/NetworkManager/system-connections")
 HOTSPOT = "yaver-hotspot"
+SIM, PC_TEST, PC_SHARE = "yaver-sim", "yaver-pc-test", "yaver-pc"
+# A SIM stick that acts as a small router, or an Android phone sharing over USB.
+SIM_DRIVERS = ("rndis_host", "cdc_ether", "cdc_ncm")
+CONNECTIVITY = Path("/etc/NetworkManager/conf.d/90-yaver.conf")
 HOTSPOT_MODES = ("off", "auto", "on")
 MAX_MESSAGE = 8192
 
@@ -121,12 +125,18 @@ def hotspot_profile(ssid, password):
         "[ipv4]", "method=shared", "address1=10.42.0.1/24", "", "[ipv6]", "method=disabled", ""])
 
 
+def cable_profile(name, *lines, ipv4=(), ipv6="auto"):
+    return "\n".join(["[connection]", f"id={name}", "type=ethernet", *lines, "",
+                      "[ipv4]", *ipv4, "", "[ipv6]", f"method={ipv6}", ""])
+
+
 class Box:
     """Everything the box can do. No Bluetooth in here, so it can be tested."""
 
-    def __init__(self, agent_dir=AGENT_DIR, state_dir=STATE_DIR, profiles=PROFILES, runner=run):
+    def __init__(self, agent_dir=AGENT_DIR, state_dir=STATE_DIR, profiles=PROFILES, runner=run,
+                 net=Path("/sys/class/net")):
         self.agent_dir, self.state_dir, self.profiles = Path(agent_dir), Path(state_dir), Path(profiles)
-        self.run = runner
+        self.run, self.net = runner, Path(net)
         self.lock = threading.Lock()
         self.offline_since = None
 
@@ -166,7 +176,8 @@ class Box:
     def handle(self, command, args):
         actions = {"wifi_list": self.wifi_list, "wifi_join": self.wifi_join, "online": self.online,
                    "owner": self.owner, "pair": self.pair, "hotspot_get": self.hotspot_get,
-                   "hotspot_set": self.hotspot_set}
+                   "hotspot_set": self.hotspot_set, "network_get": self.network_get,
+                   "network_set": self.network_set, "network_check": self.network_check}
         if command not in actions:
             raise Refused("UNKNOWN", "This box does not know that step. Update the box.")
         with self.lock:
@@ -294,6 +305,141 @@ class Box:
             self.run("nmcli", "connection", "down", HOTSPOT)
         return {**info, "mode": mode}
 
+    # Home internet in, the PC out, and a SIM that takes over. NetworkManager does the
+    # work: it gives the PC its address (dnsmasq), passes its traffic on (NAT), checks
+    # every way out each 30 s and moves to the next one when a way out is dead.
+    def prepare(self, connectivity=CONNECTIVITY):
+        """Once at start. Without the first file NetworkManager believes any router has internet."""
+        if not connectivity.exists():
+            connectivity.parent.mkdir(parents=True, exist_ok=True)
+            connectivity.write_text("[connectivity]\nuri=http://cp.cloudflare.com/generate_204\nresponse=\ninterval=30\n")
+            self.run("nmcli", "general", "reload")
+        for name, text in {
+            # Behind a cable (100) and Wi-Fi (600), so the SIM is only used when both fail.
+            SIM: cable_profile(SIM, "autoconnect-priority=50", "multi-connect=3", "", "[match]",
+                               "driver=" + "".join(f"{d};" for d in SIM_DRIVERS),
+                               ipv4=("method=auto", "route-metric=700"), ipv6="disabled"),
+            PC_TEST: cable_profile(PC_TEST, "autoconnect=false", ipv4=("method=auto", "dhcp-timeout=8"), ipv6="disabled"),
+            PC_SHARE: cable_profile(PC_SHARE, "autoconnect=false",
+                                    ipv4=("method=shared", "address1=10.43.0.1/24"), ipv6="disabled"),
+        }.items():
+            path = self.profiles / f"{name}.nmconnection"
+            if not path.exists() or path.read_text() != text:
+                write_private(path, text)
+                self.run("nmcli", "connection", "load", str(path))
+
+    def ports(self):
+        """Every way in or out: {name: {kind, state, connection, internet}}."""
+        _, rows, _ = self.run("nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device")
+        _, checks, _ = self.run("nmcli", "-t", "-f", "GENERAL.DEVICE,GENERAL.IP4-CONNECTIVITY", "device", "show")
+        full, name = set(), ""
+        for line in checks.splitlines():
+            field, _, value = line.partition(":")
+            if field == "GENERAL.DEVICE":
+                name = value
+            elif field == "GENERAL.IP4-CONNECTIVITY" and "full" in value:
+                full.add(name)
+        found = {}
+        for line in rows.splitlines():
+            fields = split_nmcli(line)
+            if len(fields) < 4 or fields[1] not in ("ethernet", "wifi"):
+                continue
+            try:
+                driver = (self.net / fields[0] / "device" / "driver").resolve().name
+            except OSError:
+                driver = ""
+            kind = "wifi" if fields[1] == "wifi" else "sim" if driver in SIM_DRIVERS else "cable"
+            found[fields[0]] = {"kind": kind, "state": fields[2], "connection": fields[3], "internet": fields[0] in full}
+        return found
+
+    def pc_port(self, ports):
+        """The PC's port is the second one. A box with one port can use it when home is on Wi-Fi."""
+        cables = sorted(name for name, port in ports.items() if port["kind"] == "cable")
+        if len(cables) > 1:
+            return cables[-1] if cables[0] == "eth0" else next((n for n in cables if n != "eth0"), "")
+        home_on_wifi = any(p["kind"] == "wifi" and p["internet"] for p in ports.values())
+        shared = any(p["connection"] == PC_SHARE for p in ports.values())
+        return cables[0] if cables and (home_on_wifi or shared) else ""
+
+    def way_out(self):
+        """The port the box's own traffic leaves by."""
+        _, out, _ = self.run("ip", "-4", "route", "show", "default")
+        ways = []
+        for line in out.splitlines():
+            words = line.split()
+            if "dev" in words:
+                metric = words[words.index("metric") + 1] if "metric" in words else "0"
+                ways.append((int(metric), words[words.index("dev") + 1]))
+        return min(ways)[1] if ways else ""
+
+    def network_get(self, _args):
+        saved, ports, out = self.state(), self.ports(), self.way_out()
+        pc = self.pc_port(ports)
+        return {"using": ports.get(out, {}).get("kind", "none"), "online": ports.get(out, {}).get("internet", False),
+                "sim": any(p["kind"] == "sim" for p in ports.values()), "pcPort": bool(pc),
+                "forPc": bool(saved.get("forPc")), "simForPc": saved.get("simForPc", True),
+                "swapped": bool(saved.get("pcPortIsHome")),
+                "pcConnected": bool(pc) and ports[pc]["connection"] == PC_SHARE}
+
+    def network_set(self, args):
+        saved = self.state()
+        for name in ("forPc", "simForPc"):
+            if isinstance(args.get(name), bool):
+                saved[name] = args[name]
+        saved.pop("pcPortIsHome", None)  # look at the cables again
+        self.save(saved)
+        self.pc_tick()
+        return self.network_get({})
+
+    def pc_tick(self):
+        saved, ports = self.state(), self.ports()
+        port = self.pc_port(ports)
+        active = [name for name, p in ports.items() if p["connection"] == PC_SHARE]
+        on_sim = ports.get(self.way_out(), {}).get("kind") == "sim"
+        wanted = saved.get("forPc") and not (on_sim and not saved.get("simForPc", True))
+        if not wanted:
+            if active:
+                self.run("nmcli", "connection", "down", "id", PC_SHARE)
+            return
+        if active or not port or saved.get("pcPortIsHome") or ports[port]["state"] in ("unavailable", "unmanaged"):
+            return
+        # Never hand out addresses on somebody's home network: ask first whether a
+        # router answers on this cable. If one does, the cables are swapped.
+        answered = ports[port]["state"] == "connected"
+        if not answered:
+            code, _, _ = self.run("nmcli", "--wait", "12", "connection", "up", "id", PC_TEST, "ifname", port)
+            answered = code == 0
+        if answered:
+            saved["pcPortIsHome"] = True
+            self.save(saved)
+            return
+        self.run("nmcli", "--wait", "15", "connection", "up", "id", PC_SHARE, "ifname", port)
+
+    def network_check(self, _args):
+        """Each step in plain words; the first one that is not ok is the problem."""
+        ports, out = self.ports(), self.way_out()
+        names = {"cable": "Network cable", "wifi": "Wi-Fi", "sim": "SIM"}
+        _, address, _ = self.run("ip", "-4", "-o", "addr", "show", "dev", out or "lo")
+        mine = re.search(r"inet ([\d.]+)", address) if out else None
+        _, route, _ = self.run("ip", "-4", "route", "show", "default", "dev", out or "lo")
+        router = re.search(r"via ([\d.]+)", route)
+        steps = [{"name": "Connected by", "ok": bool(out), "value": names.get(ports.get(out, {}).get("kind"), "Nothing"),
+                  "help": "" if out else "Check the cable or the Wi-Fi."},
+                 {"name": "Box address", "ok": bool(mine), "value": mine.group(1) if mine else "None",
+                  "help": "" if mine else "The router gave no address. Restart the router."}]
+
+        def step(name, helping, *command):
+            code, text, _ = self.run(*command, timeout=8)
+            took = re.search(r"time=([\d.]+) ms", text)
+            steps.append({"name": name, "ok": code == 0, "value": (f"{float(took.group(1)):.0f} ms" if took else "OK") if code == 0 else "No answer",
+                          "help": "" if code == 0 else helping})
+        if router:
+            step(f"Router {router.group(1)}", "Some routers never answer this. If the next line is OK, ignore it.",
+                 "ping", "-c", "1", "-W", "2", router.group(1))
+        step("Internet", "The router has no internet. Restart it, or ask your provider.", "ping", "-c", "1", "-W", "3", "1.1.1.1")
+        step("Names (DNS)", "The router cannot look up names. Restart the router.", "getent", "ahostsv4", "yaver.io")
+        return {"steps": steps}
+
     def tick(self, now):
         """Once every 15 s. 'auto' opens the box's own Wi-Fi after 90 s without any
         network, and every 5 minutes closes it briefly to look for the normal one,
@@ -301,6 +447,7 @@ class Box:
         if not self.lock.acquire(blocking=False):
             return
         try:
+            self.pc_tick()
             mode, active = self.state().get("hotspot", "off"), self.hotspot_active()
             linked = self.online({})["network"] in ("full", "limited", "portal") and not active
             self.offline_since = None if linked else (self.offline_since or now)
@@ -448,6 +595,7 @@ def serve(box):
 
 def main():
     box = Box()
+    box.prepare()
 
     def watch():
         while True:

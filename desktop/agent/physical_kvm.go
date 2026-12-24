@@ -112,6 +112,7 @@ type physicalKVMStatus struct {
 	Armed            bool   `json:"armed"`
 	Off              bool   `json:"off,omitempty"`
 	Asleep           bool   `json:"asleep,omitempty"`
+	BIOS             bool   `json:"bios,omitempty"` // the PC is before its operating system
 	LeaseActive      bool   `json:"leaseActive"`
 	LeaseRemainingMS uint32 `json:"leaseRemainingMs,omitempty"`
 	Code             string `json:"code,omitempty"`
@@ -659,6 +660,15 @@ func (m *physicalKVMManager) heartbeat(ctx context.Context, sessionID string) er
 	leaseID := m.session.LeaseID
 	m.mu.Unlock()
 	return m.request(ctx, http.MethodPost, "/v1/session/heartbeat", map[string]any{"leaseId": leaseID}, nil)
+}
+
+// wakePC asks the stick for a wake-up key press. False: the PC does not take one now.
+func (m *physicalKVMManager) wakePC(ctx context.Context) (bool, error) {
+	var reply struct {
+		Sent bool `json:"sent"`
+	}
+	err := m.request(ctx, http.MethodPost, "/v1/wake", map[string]any{}, &reply)
+	return reply.Sent, err
 }
 
 func (m *physicalKVMManager) close(ctx context.Context) error {

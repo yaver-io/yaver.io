@@ -17,6 +17,11 @@ export interface BoxHello { v: number; name: string; state: "new" | "owned"; pk:
 export interface BoxWifi { ssid: string; signal: number; current: boolean; locked: boolean; company: boolean }
 export interface BoxOwner { way: "claim" | "pair"; name: string; setupKey: string; deviceId?: string; claimSecret?: string; publicKey?: string }
 export type HotspotMode = "off" | "auto" | "on";
+export interface BoxNetwork {
+  using: "cable" | "wifi" | "sim" | "none"; online: boolean; sim: boolean; pcPort: boolean;
+  forPc: boolean; simForPc: boolean; swapped: boolean; pcConnected: boolean;
+}
+export interface NetworkStep { name: string; ok: boolean; value: string; help: string }
 export interface BoxHotspot { mode: HotspotMode; ssid: string; password: string; address: string; active: boolean }
 
 export class BoxError extends Error {
@@ -93,6 +98,10 @@ export class BoxSetup {
   pair(sealed: { encrypted: string; senderPublicKey: string }) { return this.ask<{ paired: true }>("pair", sealed, 20000); }
   hotspot() { return this.ask<BoxHotspot>("hotspot_get"); }
   setHotspot(mode: HotspotMode) { return this.ask<BoxHotspot>("hotspot_set", { mode }, 20000); }
+
+  network() { return this.ask<BoxNetwork>("network_get", {}, 20000); }
+  setNetwork(change: { forPc?: boolean; simForPc?: boolean }) { return this.ask<BoxNetwork>("network_set", change, 60000); }
+  networkCheck() { return this.ask<{ steps: NetworkStep[] }>("network_check", {}, 45000).then((r) => r.steps); }
 
   /** One question at a time: the box answers in order. */
   private ask<T>(cmd: string, args: object = {}, timeoutMs = 15000): Promise<T> {

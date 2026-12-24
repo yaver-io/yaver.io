@@ -10997,6 +10997,10 @@ func (rm *relayManager) healthCheckLoop(ctx context.Context) {
 	ticker := time.NewTicker(60 * time.Second)
 	defer ticker.Stop()
 
+	if isYaverBox() {
+		go rm.followWayOut(ctx, netDefaultGateway)
+	}
+
 	// Run immediately on startup
 	rm.checkRelayHealth(client)
 

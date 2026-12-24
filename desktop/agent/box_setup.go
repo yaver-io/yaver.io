@@ -20,7 +20,7 @@ func boxSetupPath() (string, error) {
 }
 
 func offerBoxSetup(code string, port int) {
-	if strings.TrimSpace(os.Getenv("YAVER_BOX")) != "1" {
+	if !isYaverBox() {
 		return
 	}
 	path, err := boxSetupPath()
@@ -47,3 +47,5 @@ func closeBoxSetup() {
 		_ = os.Remove(path)
 	}
 }
+
+func isYaverBox() bool { return strings.TrimSpace(os.Getenv("YAVER_BOX")) == "1" }

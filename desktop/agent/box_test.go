@@ -22,6 +22,8 @@ type fakePC struct {
 	mu      sync.Mutex
 	on, off bool // off = the stick's own switch
 	armed   bool
+	asleep  bool
+	deaf    bool // ignores the stick's wake-up key press
 	lost    bool
 	did     []string
 }
@@ -43,7 +45,7 @@ func testPower(t *testing.T, pc *fakePC, c boxPowerConfig) *boxPowerManager {
 			if pc.lost {
 				return physicalKVMStatus{}, errors.New("KVM_UNREACHABLE")
 			}
-			return physicalKVMStatus{USBReady: pc.on, Armed: pc.armed, Off: pc.off}, nil
+			return physicalKVMStatus{USBReady: pc.on, Armed: pc.armed, Off: pc.off, Asleep: pc.asleep && !pc.on}, nil
 		},
 		key: func(_ context.Context, do string) error {
 			pc.mu.Lock()
@@ -51,6 +53,16 @@ func testPower(t *testing.T, pc *fakePC, c boxPowerConfig) *boxPowerManager {
 			pc.note("key " + do)
 			pc.on = false
 			return nil
+		},
+		nudge: func(context.Context) (bool, error) {
+			pc.mu.Lock()
+			defer pc.mu.Unlock()
+			if !pc.asleep {
+				return false, nil
+			}
+			pc.note("nudge")
+			pc.on = !pc.deaf
+			return true, nil
 		},
 		press: func(d time.Duration) error {
 			pc.mu.Lock()
@@ -289,5 +301,20 @@ func TestBoxLiveVideoReachesAViewer(t *testing.T) {
 	defer boxVideo.mu.Unlock()
 	if boxVideo.stop != nil || len(boxVideo.viewers) != 0 {
 		t.Fatal("the encoder kept running with nobody watching")
+	}
+}
+
+func TestBoxPowerWakesASleepingPCFromTheStick(t *testing.T) {
+	pc := &fakePC{armed: true, asleep: true}
+	p := testPower(t, pc, boxPowerConfig{})
+	if !p.state(context.Background()).CanOn {
+		t.Fatal("a sleeping PC can be woken without a cable")
+	}
+	if err := p.do(context.Background(), "on", false); err != nil || !pc.on {
+		t.Fatalf("on: %v, pc on %v", err, pc.on)
+	}
+	pc = &fakePC{armed: true, asleep: true, deaf: true}
+	if err := testPower(t, pc, boxPowerConfig{}).do(context.Background(), "on", false); err == nil || !strings.HasPrefix(err.Error(), "KVM_POWER_DID_NOT_WAKE") {
+		t.Fatalf("a PC that ignores the key press must be reported, got %v", err)
 	}
 }

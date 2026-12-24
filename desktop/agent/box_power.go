@@ -5,8 +5,9 @@ package main
 // Two ways, best first:
 //   - the power cable: a small isolated switch across the PC's own power-button
 //     pins, worked by GPIO17 of the box. Always works, even on a frozen PC.
-//   - without it: the stick's "power" key turns a running PC off, and a network
-//     wake-up message turns it on again if the PC allows that.
+//   - without it: the stick's "power" key turns a running PC off, and a key press
+//     from the stick or a network wake-up message turns it on again if the PC
+//     allows that. Most PCs allow the key press when asleep, fewer when off.
 //
 // The stick's off switch and its permission count here too.
 
@@ -46,6 +47,7 @@ type boxPowerManager struct {
 	key     func(context.Context, string) error
 	press   func(time.Duration) error
 	wake    func(string) error
+	nudge   func(context.Context) (bool, error) // the stick's wake-up key press
 	offWait time.Duration
 	settle  time.Duration
 	poll    time.Duration
@@ -67,6 +69,7 @@ var boxPower = &boxPowerManager{
 		}
 		return nil
 	},
+	nudge:   func(ctx context.Context) (bool, error) { return physicalKVM.wakePC(ctx) },
 	offWait: 90 * time.Second, settle: 5 * time.Second, poll: 2 * time.Second,
 }
 
@@ -137,12 +140,12 @@ func (p *boxPowerManager) look(ctx context.Context) (string, physicalKVMStatus, 
 }
 
 func (p *boxPowerManager) state(ctx context.Context) boxPowerState {
-	pc, _, _ := p.look(ctx)
+	pc, st, _ := p.look(ctx)
 	c := p.config()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	back := c.Cable || c.MAC != ""
-	return boxPowerState{PC: pc, Cable: c.Cable, MAC: c.MAC, CanOn: back, CanForce: c.Cable, CanRestart: back, Doing: p.doing, Problem: p.problem}
+	return boxPowerState{PC: pc, Cable: c.Cable, MAC: c.MAC, CanOn: back || st.Asleep, CanForce: c.Cable, CanRestart: back, Doing: p.doing, Problem: p.problem}
 }
 
 // allowed applies the stick's own rules before the power is touched.
@@ -166,14 +169,33 @@ func (p *boxPowerManager) allowed(ctx context.Context, do string) (string, error
 	return pc, nil
 }
 
-func (p *boxPowerManager) turnOn(c boxPowerConfig) error {
+func (p *boxPowerManager) turnOn(ctx context.Context, c boxPowerConfig) error {
 	if c.Cable {
 		return p.press(500 * time.Millisecond)
 	}
+	nudged, _ := p.nudge(ctx)
 	if c.MAC != "" {
 		return p.wake(c.MAC)
 	}
+	if nudged {
+		return p.waitOn(ctx)
+	}
 	return errors.New("KVM_POWER_NO_WAY_ON: add the power cable, or the PC's network address, in the box settings")
+}
+
+// waitOn is for a PC that got only a key press: many PCs ignore it when fully off.
+func (p *boxPowerManager) waitOn(ctx context.Context) error {
+	for i := 0; i < 7; i++ {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(p.poll):
+		}
+		if pc, _, _ := p.look(ctx); pc == "on" {
+			return nil
+		}
+	}
+	return errors.New("KVM_POWER_DID_NOT_WAKE: the PC did not react to the USB stick; add the power cable or its network address in the box settings")
 }
 
 func (p *boxPowerManager) turnOff(ctx context.Context, c boxPowerConfig) error {
@@ -234,7 +256,7 @@ func (p *boxPowerManager) do(ctx context.Context, do string, sure bool) error {
 	}
 	switch do {
 	case "on":
-		err = p.turnOn(c)
+		err = p.turnOn(ctx, c)
 	case "off":
 		err = p.turnOff(ctx, c)
 	case "force_off":
@@ -252,7 +274,7 @@ func (p *boxPowerManager) do(ctx context.Context, do string, sure bool) error {
 					finish(errPhysicalKVMOff)
 					return
 				}
-				finish(p.turnOn(c))
+				finish(p.turnOn(context.Background(), c))
 			}()
 			return nil
 		}

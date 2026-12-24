@@ -9,6 +9,8 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <WiFiUdp.h>
+#include <class/hid/hid_device.h>
+#include <esp32-hal-tinyusb.h>
 #include <esp_system.h>
 #include <mbedtls/md.h>
 #include <mbedtls/sha256.h>
@@ -41,9 +43,47 @@ static constexpr uint32_t kHeartbeatGraceMs = 1500;
 static constexpr size_t kMaxTextBytes = 256;
 // BIOS keyboard polling can miss a press shorter than one poll interval.
 static constexpr uint32_t kKeyHoldMs = 30;
+static constexpr uint32_t kTypeHoldMs = 10;
+static constexpr uint32_t kTypeGapMs = 6;
+static constexpr size_t kMaxStrokes = 64;
 static constexpr uint32_t kRepeatEveryMs = 150;
 static constexpr uint32_t kRepeatMaxMs = 120000;
 static constexpr uint32_t kResumeRepeatMs = 30000;
+
+// A BIOS only listens to a "boot keyboard", and the Arduino USB library announces
+// a generic input device instead. The two hooks below (see --wrap in
+// platformio.ini) correct that: the first marks our interface as a boot keyboard,
+// the second sends the plain 8-byte keyboard report while the BIOS asks for it.
+// Windows, macOS and Linux keep using the full reports with mouse and wheel.
+static tinyusb_descriptor_cb_t hidDescriptor = nullptr;
+
+static uint16_t bootKeyboardDescriptor(uint8_t *dst, uint8_t *itf) {
+  const uint16_t length = hidDescriptor(dst, itf);
+  // dst starts with the 9-byte interface descriptor: [5] class, [6] subclass, [7] protocol.
+  if (length >= 9 && dst[1] == TUSB_DESC_INTERFACE && dst[5] == TUSB_CLASS_HID) {
+    dst[6] = HID_SUBCLASS_BOOT;
+    dst[7] = HID_ITF_PROTOCOL_KEYBOARD;
+  }
+  return length;
+}
+
+static bool hostIsBios() { return tud_hid_n_get_protocol(0) == HID_PROTOCOL_BOOT; }
+
+extern "C" {
+esp_err_t __real_tinyusb_enable_interface(tinyusb_interface_t interface, uint16_t length, tinyusb_descriptor_cb_t cb);
+esp_err_t __wrap_tinyusb_enable_interface(tinyusb_interface_t interface, uint16_t length, tinyusb_descriptor_cb_t cb) {
+  if (interface != USB_INTERFACE_HID) return __real_tinyusb_enable_interface(interface, length, cb);
+  hidDescriptor = cb;
+  return __real_tinyusb_enable_interface(interface, length, bootKeyboardDescriptor);
+}
+
+bool __real_tud_hid_n_report(uint8_t instance, uint8_t id, void const *report, uint16_t length);
+bool __wrap_tud_hid_n_report(uint8_t instance, uint8_t id, void const *report, uint16_t length) {
+  if (!hostIsBios()) return __real_tud_hid_n_report(instance, id, report, length);
+  if (id != HID_REPORT_ID_KEYBOARD) return false; // a BIOS would read a mouse report as keys
+  return __real_tud_hid_n_report(instance, 0, report, length);
+}
+}
 
 USBHIDKeyboard Keyboard;
 USBHIDMouse Mouse;
@@ -154,6 +194,7 @@ uint32_t leaseUntil = 0;
 uint32_t lastSequence = 0;
 bool usbMounted = false;
 bool usbAsleep = false;
+volatile bool capsLockOn = false;
 bool buttonWasDown = false;
 bool controllerPaired = false;
 String pairedControllerId;
@@ -425,6 +466,12 @@ static uint8_t namedKey(const String &name) {
   if (name == "delete" || name == "del") return KEY_DELETE;
   if (name == "insert") return KEY_INSERT;
   if (name == "space") return ' ';
+  if (name == "altgr") return KEY_RIGHT_ALT;
+  // This keyboard library numbers plain keys as USB usage + 0x88.
+  if (name == "capslock") return 0x39 + 0x88;
+  if (name == "printscreen") return 0x46 + 0x88;
+  if (name == "pause") return 0x48 + 0x88;
+  if (name == "menu") return 0x65 + 0x88;
   if (name == "up") return KEY_UP_ARROW;
   if (name == "down") return KEY_DOWN_ARROW;
   if (name == "left") return KEY_LEFT_ARROW;
@@ -444,9 +491,33 @@ static uint8_t namedKey(const String &name) {
 }
 
 static void tapKey(uint8_t key) {
-  Keyboard.press(key);
+  // press() sends nothing for a modifier alone, and Win alone opens the Start menu.
+  const bool modifier = key >= 0x80 && key < 0x88;
+  if (modifier) Keyboard.pressRaw(0xE0 + (key - 0x80));
+  else Keyboard.press(key);
   delay(kKeyHoldMs);
-  Keyboard.release(key);
+  if (modifier) Keyboard.releaseRaw(0xE0 + (key - 0x80));
+  else Keyboard.release(key);
+}
+
+// With Caps Lock on, a password would arrive with its letters swapped.
+static void setCapsLock(bool on) {
+  if (hostIsBios() || capsLockOn == on) return;
+  Keyboard.pressRaw(HID_KEY_CAPS_LOCK);
+  delay(120); // a Mac ignores a short press of this key
+  Keyboard.releaseRaw(HID_KEY_CAPS_LOCK);
+  delay(40);
+}
+
+// Physical keys, so the client can type for the keyboard layout the PC uses.
+static void typeStroke(uint8_t usage, uint8_t modifiers) {
+  for (uint8_t bit = 0; bit < 8; ++bit) {
+    if (modifiers & (1 << bit)) Keyboard.pressRaw(0xE0 + bit);
+  }
+  if (usage) Keyboard.pressRaw(usage);
+  delay(hostIsBios() ? kKeyHoldMs : kTypeHoldMs);
+  Keyboard.releaseAll();
+  delay(hostIsBios() ? kKeyHoldMs : kTypeGapMs);
 }
 
 static void pollRepeat() {
@@ -515,6 +586,7 @@ static void writeStatus() {
   doc["ip"] = WiFi.localIP().toString();
   doc["usbReady"] = usbMounted;
   doc["asleep"] = usbAsleep;
+  doc["bios"] = usbMounted && hostIsBios();
   doc["armed"] = inputAllowed();
   doc["trusted"] = boxTrusted && controllerPaired;
   doc["board"] = kBoard;
@@ -636,13 +708,32 @@ static void handleReleaseAll() {
   reply(200, out);
 }
 
+// Wakes a sleeping PC the way a key press on a USB keyboard does.
+static void handleWake() {
+  if (!authenticated()) return;
+  if (!inputAllowed()) {
+    lockedReply();
+    return;
+  }
+  JsonDocument out;
+  out["ok"] = true;
+  out["sent"] = usbAsleep && tud_remote_wakeup();
+  reply(200, out);
+}
+
 static void handleAction() {
   JsonDocument in;
   if (!requireReadyLease(in)) return;
   const String kind = String(in["kind"] | "");
   // Ctrl+Alt+Del that restarts the PC must not cancel the key it is meant for.
   if (!(in["keepRepeat"] | false)) stopRepeat();
-  if (kind == "text") {
+  if (hostIsBios() && (kind == "move" || kind == "click" || kind == "button" || kind == "tap" || kind == "drag" || kind == "wheel")) {
+    // A zero move is how the client stops the start-up key; that already happened.
+    if (kind != "move" || (in["dx"] | 0) || (in["dy"] | 0)) {
+      errorReply(409, "KVM_KEYS_ONLY", "The PC is in its BIOS, which only listens to keys here.", "Use the arrow keys and Enter.");
+      return;
+    }
+  } else if (kind == "text") {
     const String value = String(in["text"] | "");
     if (value.length() == 0 || value.length() > kMaxTextBytes) {
       errorReply(400, "KVM_TEXT_BOUNDS", "Text input must be 1-256 bytes.", "Send shorter text chunks.");
@@ -652,7 +743,26 @@ static void handleAction() {
       errorReply(400, "KVM_TEXT_LAYOUT_UNSUPPORTED", "USB text supports US-layout printable ASCII, tab, and newline in v0.", "Use the target PC's paste/input method for Unicode text.");
       return;
     }
+    const bool caps = capsLockOn;
+    setCapsLock(false);
     Keyboard.print(value);
+    if (caps) setCapsLock(true);
+  } else if (kind == "strokes") {
+    // [[usage, modifiers], ...]; modifiers in USB bit order, 0x40 = AltGr.
+    const JsonArrayConst strokes = in["strokes"].as<JsonArrayConst>();
+    bool valid = strokes.size() > 0 && strokes.size() <= kMaxStrokes;
+    for (JsonVariantConst stroke : strokes) {
+      const int usage = stroke[0] | -1, modifiers = stroke[1] | -1;
+      if (usage < 0 || usage > 0xA4 || modifiers < 0 || modifiers > 0xFF || (!usage && !modifiers)) valid = false;
+    }
+    if (!valid) { // checked first: half a line typed is worse than none
+      errorReply(400, "KVM_TEXT_BOUNDS", "Send 1-64 keys at a time.", "Send shorter text chunks.");
+      return;
+    }
+    const bool caps = capsLockOn;
+    setCapsLock(false);
+    for (JsonVariantConst stroke : strokes) typeStroke(stroke[0].as<uint8_t>(), stroke[1].as<uint8_t>());
+    if (caps) setCapsLock(true);
   } else if (kind == "key") {
     if (!sendKeyChord(String(in["key"] | ""))) {
       errorReply(400, "KVM_KEY_UNSUPPORTED", "That key name is not supported.", "Use a printable character or a named navigation key.");
@@ -690,6 +800,12 @@ static void handleAction() {
     const String button = String(in["button"] | "left");
     uint8_t value = button == "right" ? MOUSE_RIGHT : button == "middle" ? MOUSE_MIDDLE : MOUSE_LEFT;
     Mouse.click(value);
+  } else if (kind == "button") {
+    // Held until released, or until control ends (closeLease lets everything go).
+    const String button = String(in["button"] | "left");
+    const uint8_t value = button == "right" ? MOUSE_RIGHT : button == "middle" ? MOUSE_MIDDLE : MOUSE_LEFT;
+    if (in["down"] | false) Mouse.press(value);
+    else Mouse.release(value);
   } else if (kind == "tap") {
     const int width = in["width"] | 0;
     const int height = in["height"] | 0;
@@ -722,7 +838,7 @@ static void handleAction() {
   } else if (kind == "wheel") {
     Mouse.move(0, 0, constrain(in["delta"] | 0, -127, 127));
   } else {
-    errorReply(400, "KVM_ACTION_UNSUPPORTED", "That input action is not supported.", "Use text, key, key_repeat, tap, drag, move, click, or wheel.");
+    errorReply(400, "KVM_ACTION_UNSUPPORTED", "That input action is not supported.", "Use text, strokes, key, key_repeat, power, tap, drag, move, click, button, or wheel.");
     return;
   }
   JsonDocument out;
@@ -884,9 +1000,15 @@ static void usbEvent(void *, esp_event_base_t, int32_t event, void *) {
   }
   if (event == ARDUINO_USB_STOPPED_EVENT || event == ARDUINO_USB_SUSPEND_EVENT) {
     usbMounted = false;
+    capsLockOn = false; // the PC tells it again when it is back
     usbAsleep = event == ARDUINO_USB_SUSPEND_EVENT;
     closeLease();
   }
+}
+
+static void ledEvent(void *, esp_event_base_t, int32_t, void *data) {
+  const uint8_t leds = static_cast<arduino_usb_hid_keyboard_event_data_t *>(data)->leds;
+  if (!hostIsBios()) capsLockOn = leds & LED_CAPSLOCK;
 }
 
 static void wireBegin() {
@@ -926,6 +1048,7 @@ static void wireDispatch() {
       {"POST", "/v1/session/heartbeat", handleHeartbeat},
       {"POST", "/v1/session/close", handleClose},
       {"POST", "/v1/release-all", handleReleaseAll},
+      {"POST", "/v1/wake", handleWake},
       {"POST", "/v1/action", handleAction},
   };
   for (const auto &route : routes) {
@@ -1018,11 +1141,13 @@ void setup() {
 #endif
   USB.onEvent(usbEvent);
   Mouse.begin();
+  Keyboard.onEvent(ARDUINO_USB_HID_KEYBOARD_LED_EVENT, ledEvent);
   Keyboard.begin();
   Absolute.begin();
   PowerKeys.begin();
   USB.productName("Yaver Physical KVM");
   USB.manufacturerName("Yaver");
+  USB.usbAttributes(TUSB_DESC_CONFIG_ATT_SELF_POWERED | TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP);
   USB.begin();
   loadConfig();
   wireBegin();
@@ -1038,6 +1163,7 @@ void setup() {
   server.on("/v1/session/heartbeat", HTTP_POST, handleHeartbeat);
   server.on("/v1/session/close", HTTP_POST, handleClose);
   server.on("/v1/release-all", HTTP_POST, handleReleaseAll);
+  server.on("/v1/wake", HTTP_POST, handleWake);
   server.on("/v1/action", HTTP_POST, handleAction);
   server.on("/v1/firmware", HTTP_POST, handleFirmwareComplete, handleFirmwareUpload);
   server.onNotFound([]() { errorReply(404, "KVM_ROUTE_NOT_FOUND", "Unknown bridge route.", "Update Yaver and the M5Stack firmware together."); });
