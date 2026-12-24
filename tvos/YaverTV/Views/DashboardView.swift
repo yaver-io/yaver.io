@@ -22,6 +22,8 @@ import SwiftUI
 struct DashboardView: View {
     @EnvironmentObject var store: YaverStore
     @State private var showUpdateAgent = false
+    /// The machine that has a PC behind it (a Yaver Box): it gets "Show PC".
+    @State private var pcBoxID: String?
     @StateObject private var lifecycle = BoxLifecycle()
     @FocusState private var dashboardFocus: DashboardDestination?
 
@@ -99,6 +101,13 @@ struct DashboardView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         selectedMachinePanel
+                            .task(id: store.selectedBox?.id) {
+                                let id = store.selectedBox?.id
+                                pcBoxID = await store.client()?.boxShowsPC() == true ? id : nil
+                            }
+                        if pcBoxID != nil, pcBoxID == store.selectedBox?.id {
+                            ShowPCButton()
+                        }
                         wakePanel
 
                         // One predictable horizontal rail: every primary

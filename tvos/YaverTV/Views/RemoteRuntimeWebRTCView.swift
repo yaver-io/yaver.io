@@ -923,7 +923,8 @@ func tvRemoteFrameSamplesAreBlank(_ samples: [UInt8]) -> Bool {
     return nearlyUniform && (average <= 12 || average >= 243)
 }
 
-private struct RemoteVideoTrackView: UIViewRepresentable {
+/// Also draws the PC picture in PCLiveView.
+struct RemoteVideoTrackView: UIViewRepresentable {
     let track: LKRTCVideoTrack
 
     func makeCoordinator() -> Coordinator { Coordinator() }
