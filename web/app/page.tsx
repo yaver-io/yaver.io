@@ -1,48 +1,9 @@
 import Link from "next/link";
+import BootDemo from "@/components/BootDemo";
+import ToneStage from "@/components/ToneStage";
 
 // The plans are on the pivot branch until it is merged to main.
 const PLANS = "https://github.com/yaver-io/yaver.io/tree/kvm-pivot/hardware/yaver-box";
-
-/** The box, the PC's screen and the phone. Drawn, because there is no product photo yet. */
-function Scene() {
-  return (
-    <svg viewBox="0 0 980 400" role="img" aria-label="A monitor showing a boot menu, the Yaver Box beside it, and a phone showing the same menu" className="mx-auto block w-full max-w-5xl overflow-visible">
-      <defs>
-        <linearGradient id="case" x2="0" y2="1"><stop stopColor="#fff" /><stop offset="1" stopColor="#cfd1d7" /></linearGradient>
-      </defs>
-      <rect x="-2000" y="330" width="5000" height="72" fill="#a9a9a9" />
-      <path d="M300 270h70l14 66h-98z" fill="#8c8c8c" />
-      <rect x="100" y="24" width="470" height="262" rx="16" fill="#a9a9a9" />
-      <rect x="112" y="36" width="446" height="238" rx="7" fill="#d3d3d3" />
-      <g fill="#171a2e" fontFamily="Menlo, monospace" fontSize="18">
-        <text x="144" y="86">Please select boot device:</text>
-        <rect x="138" y="108" width="260" height="28" fill="#2a3fd0" />
-        <text x="148" y="128" fill="#fff">USB drive</text>
-        <text x="148" y="164">Ubuntu</text>
-        <text x="148" y="194">Windows Boot Manager</text>
-        <text x="144" y="244" fontSize="14">↑↓ to move, Enter to select</text>
-      </g>
-      <path d="M560 250c60 0 40 76 96 76" fill="none" stroke="#ececec" strokeWidth="7" />
-      <rect x="630" y="272" width="150" height="70" rx="20" fill="#9a9dab" />
-      <rect x="630" y="264" width="150" height="70" rx="20" fill="url(#case)" />
-      <rect x="667" y="273" width="76" height="50" rx="6" fill="#2233ad" />
-      <rect x="667" y="273" width="76" height="14" rx="6" fill="#2a3fd0" />
-      <rect x="674" y="294" width="34" height="5" fill="#d3d3d3" /><rect x="674" y="305" width="52" height="5" fill="#fff" />
-      <rect x="780" y="286" width="5" height="26" rx="2.5" fill="#171a2e" />
-      <rect x="812" y="102" width="122" height="246" rx="22" fill="#a9a9a9" />
-      <rect x="818" y="108" width="110" height="234" rx="17" fill="#fff" />
-      <rect x="818" y="140" width="110" height="66" fill="#ececec" />
-      <rect x="826" y="156" width="58" height="9" fill="#2a3fd0" />
-      <rect x="826" y="171" width="42" height="5" fill="#7c86ff" />
-      <rect x="826" y="182" width="66" height="5" fill="#7c86ff" />
-      <g fill="#d3d3d3">
-        <rect x="859" y="222" width="28" height="24" rx="7" /><rect x="827" y="250" width="28" height="24" rx="7" />
-        <rect x="891" y="250" width="28" height="24" rx="7" /><rect x="859" y="278" width="28" height="24" rx="7" />
-      </g>
-      <rect x="859" y="250" width="28" height="24" rx="7" fill="#2a3fd0" />
-    </svg>
-  );
-}
 
 const USES = [
   { title: "It will not start", text: "Open the BIOS or the boot menu, choose a USB drive, and repair it." },
@@ -84,74 +45,92 @@ const FAQ = [
   { q: "Can I buy one?", a: "Not yet. The box is in development. The plans are public if you want to build one." },
 ];
 
+const BAND = "mx-auto flex min-h-[78svh] max-w-5xl flex-col justify-center px-6 py-20 sm:py-28";
+const H2 = "max-w-2xl text-balance text-3xl font-semibold tracking-tight sm:text-5xl";
+const H3 = "text-lg font-semibold";
+const P = "tone-soft mt-2 text-base leading-relaxed";
+
+function Points({ items, cols }: { items: { title: string; text: string }[]; cols: string }) {
+  return (
+    <div className={`mt-12 grid gap-x-12 gap-y-9 ${cols}`}>
+      {items.map((i) => <div key={i.title} className="tone-rule border-t pt-5"><h3 className={H3}>{i.title}</h3><p className={P}>{i.text}</p></div>)}
+    </div>
+  );
+}
+
 export default function Home() {
   return (
-    <div className="bg-surface-950 text-surface-50">
-      <section className="overflow-hidden bg-[#2a3fd0] text-white">
-        <div className="mx-auto max-w-6xl px-5 pt-16 text-center sm:pt-24">
-          <h1 className="mx-auto max-w-3xl text-balance text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl">Your PC won’t start. Your phone can fix it.</h1>
-          <p className="mx-auto mt-5 max-w-2xl text-lg leading-relaxed">Yaver Box shows your PC’s screen on your phone and works as its keyboard and mouse, before Windows, Linux or macOS has even loaded.</p>
+    <ToneStage>
+      <section id="top" data-tone="blue" data-label="Yaver Box">
+        <div className="mx-auto flex min-h-[calc(100svh-4rem)] max-w-5xl flex-col justify-center px-6 py-10 text-center sm:py-14">
+          <h1 className="mx-auto max-w-3xl text-[2rem] font-semibold leading-[1.08] tracking-tight sm:text-6xl"><span className="block">Your PC won’t start.</span> <span className="block">Your phone can fix it.</span></h1>
+          <p className="tone-soft mx-auto mt-5 max-w-xl text-lg leading-relaxed">Yaver Box shows your PC’s screen on your phone and works as its keyboard and mouse, before Windows, Linux or macOS has even loaded.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/download" className="rounded-full bg-[#d3d3d3] px-7 py-3.5 text-base font-semibold text-[#171a2e] hover:bg-white focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white">Get the app</Link>
-            <a href={PLANS} className="rounded-full border-2 border-white px-7 py-3 text-base font-semibold hover:bg-[#2233ad] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white">Build your own box</a>
+            <Link href="/download" className="tone-btn">Get the app</Link>
+            <a href={PLANS} className="tone-btn-line">Build your own box</a>
           </div>
-          <p className="mt-4 text-base">The box is in development and not on sale yet.</p>
-          <div className="mt-8"><Scene /></div>
+          <p className="tone-soft mt-4 text-sm">The box is in development and not on sale yet.</p>
+          <div className="mt-12"><BootDemo /></div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
-        <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">For the moments when nothing else works</h2>
-        <div className="mt-10 grid gap-10 sm:grid-cols-2 md:grid-cols-3">
-          {USES.map((u) => <div key={u.title}><h3 className="text-xl font-semibold">{u.title}</h3><p className="mt-2 text-lg leading-relaxed text-surface-300">{u.text}</p></div>)}
+      <section id="uses" data-tone="gray" data-label="When it helps" className="scroll-mt-16">
+        <div className={BAND}>
+          <h2 className={H2}>For the moments when nothing else works</h2>
+          <Points items={USES} cols="sm:grid-cols-2 md:grid-cols-3" />
         </div>
       </section>
 
-      <section id="always" className="bg-[#c0c0c0]">
-        <div className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
-          <h2 className="max-w-3xl text-balance text-3xl font-bold tracking-tight sm:text-4xl">Still there when the internet or the power is not</h2>
-          <div className="mt-10 grid gap-10 md:grid-cols-3">
-            {ALWAYS.map((a) => <div key={a.title}><h3 className="text-xl font-semibold">{a.title}</h3><p className="mt-2 text-lg leading-relaxed">{a.text}</p></div>)}
-          </div>
+      <section id="always" data-tone="blue" data-label="Without internet or power" className="scroll-mt-16">
+        <div className={BAND}>
+          <h2 className={H2}>Still there when the internet or the power is not</h2>
+          <Points items={ALWAYS} cols="md:grid-cols-3" />
         </div>
       </section>
 
-      <section id="setup" className="bg-surface-900">
-        <div className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
-          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Set up like a smart plug</h2>
-          <ol className="mt-10 grid gap-5 md:grid-cols-3">
+      <section id="setup" data-tone="gray" data-label="How it works" className="scroll-mt-16">
+        <div className={BAND}>
+          <h2 className={H2}>Set up like a smart plug</h2>
+          <ol className="mt-12 grid gap-x-12 gap-y-9 md:grid-cols-3">
             {STEPS.map((s, i) => (
-              <li key={s.title} className="rounded-3xl bg-surface-950 p-7">
-                <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-full bg-brand text-lg font-bold text-brand-fg">{i + 1}</span>
-                <h3 className="mt-5 text-xl font-semibold">{s.title}</h3>
-                <p className="mt-2 text-lg leading-relaxed text-surface-300">{s.text}</p>
+              <li key={s.title}>
+                <span aria-hidden className="tone-num text-6xl font-semibold tabular-nums">{i + 1}</span>
+                <h3 className={`mt-3 ${H3}`}>{s.title}</h3>
+                <p className={P}>{s.text}</p>
               </li>
             ))}
           </ol>
-          <p className="mt-8 max-w-2xl text-lg text-surface-300">No Wi-Fi where the PC is? The box can open its own, and your phone joins that.</p>
+          <p className="tone-soft mt-10 max-w-2xl text-base">No Wi-Fi where the PC is? The box can open its own, and your phone joins that.</p>
         </div>
       </section>
 
-      <section id="security" className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
-        <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">You decide who touches your PC</h2>
-        <div className="mt-10 grid gap-x-14 gap-y-9 md:grid-cols-2">
-          {SAFE.map((s) => <div key={s.title}><h3 className="text-xl font-semibold">{s.title}</h3><p className="mt-2 text-lg leading-relaxed text-surface-300">{s.text}</p></div>)}
+      <section id="security" data-tone="blue" data-label="Security" className="scroll-mt-16">
+        <div className={BAND}>
+          <h2 className={H2}>You decide who touches your PC</h2>
+          <Points items={SAFE} cols="md:grid-cols-2" />
         </div>
       </section>
 
-      <section id="questions" className="bg-surface-900">
-        <div className="mx-auto max-w-3xl px-5 py-16 sm:py-24">
-          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Questions</h2>
-          <dl className="mt-8">
-            {FAQ.map((f) => <div key={f.q} className="border-t border-surface-700 py-6"><dt className="text-xl font-semibold">{f.q}</dt><dd className="mt-2 text-lg leading-relaxed text-surface-300">{f.a}</dd></div>)}
-          </dl>
+      <section id="questions" data-tone="gray" data-label="Questions" className="scroll-mt-16">
+        <div className={`${BAND} !max-w-3xl`}>
+          <h2 className={H2}>Questions</h2>
+          <div className="tone-faq mt-10">
+            {FAQ.map((f) => (
+              <details key={f.q} className="tone-rule border-t py-5">
+                <summary className={H3}>{f.q}</summary>
+                <p className={`${P} mt-3 max-w-2xl`}>{f.a}</p>
+              </details>
+            ))}
+          </div>
         </div>
       </section>
 
-      <section className="bg-[#2a3fd0] px-5 py-16 text-center text-white sm:py-20">
-        <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Be ready before the next black screen</h2>
-        <Link href="/download" className="mt-7 inline-block rounded-full bg-[#d3d3d3] px-7 py-3.5 text-base font-semibold text-[#171a2e] hover:bg-white">Get the app</Link>
+      <section id="get" data-tone="blue" data-label="Get the app">
+        <div className="flex min-h-[60svh] flex-col items-center justify-center px-6 py-20 text-center">
+          <h2 className="max-w-2xl text-balance text-3xl font-semibold tracking-tight sm:text-5xl">Be ready before the next black screen</h2>
+          <Link href="/download" className="tone-btn mt-8">Get the app</Link>
+        </div>
       </section>
-    </div>
+    </ToneStage>
   );
 }

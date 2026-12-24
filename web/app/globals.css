@@ -281,3 +281,55 @@ html.yaver-mobile-embed main > div.px-6.py-20 h1 + p {
   0%   { transform: translateX(0); }
   100% { transform: translateX(400%); }
 }
+
+/* Front page: blue and gray bands, each section in its own colour. Nothing
+   fades or moves while you scroll. Everything inside a band takes its colours
+   from these four values. */
+.tone-stage section[data-tone],
+.tone-dots {
+  --ink: 23 26 46;
+  --paper: 211 211 211;
+  --accent: 42 63 208;
+  --accent-ink: 255 255 255;
+}
+.tone-stage section[data-tone="blue"],
+.tone-dots[data-tone="blue"] {
+  --ink: 255 255 255;
+  --paper: 42 63 208;
+  --accent: 211 211 211;
+  --accent-ink: 23 26 46;
+}
+.tone-stage section[data-tone] { background-color: rgb(var(--paper)); color: rgb(var(--ink)); }
+.tone-soft { opacity: 0.8; }
+.tone-rule { border-color: rgb(var(--ink) / 0.22); }
+.tone-btn,
+.tone-btn-line {
+  display: inline-block;
+  border-radius: 9999px;
+  border: 2px solid rgb(var(--accent));
+  padding: 0.8rem 1.75rem;
+  font-weight: 600;
+}
+.tone-btn { background-color: rgb(var(--accent)); color: rgb(var(--accent-ink)); }
+.tone-btn:hover { background-color: rgb(var(--ink)); border-color: rgb(var(--ink)); color: rgb(var(--paper)); }
+.tone-btn-line { border-color: rgb(var(--ink) / 0.6); }
+.tone-btn-line:hover { border-color: rgb(var(--ink)); }
+.tone-btn:focus-visible,
+.tone-btn-line:focus-visible,
+.tone-dots a:focus-visible { outline: 3px solid rgb(var(--ink)); outline-offset: 3px; }
+.tone-num { color: rgb(var(--ink) / 0.35); }
+
+/* Dots on the right: where you are, and one click to any part. They take the
+   text colour of the band behind them. */
+.tone-dots { display: none; }
+@media (min-width: 768px) {
+  .tone-dots { position: fixed; right: 1.25rem; top: 50%; z-index: 30; display: flex; flex-direction: column; gap: 0.25rem; transform: translateY(-50%); }
+  .tone-dots a { display: flex; height: 1.5rem; width: 1.5rem; align-items: center; justify-content: center; border-radius: 9999px; }
+  .tone-dots a::before { content: ""; height: 0.5rem; width: 0.5rem; border-radius: 9999px; background: rgb(var(--ink) / 0.3); }
+  .tone-dots a:hover::before { background: rgb(var(--ink) / 0.7); }
+  .tone-dots a[aria-current]::before { background: rgb(var(--ink)); transform: scale(1.5); }
+}
+.tone-faq summary { cursor: pointer; list-style: none; }
+.tone-faq summary::-webkit-details-marker { display: none; }
+.tone-faq summary::after { content: "+"; float: right; font-weight: 400; opacity: 0.6; }
+.tone-faq details[open] summary::after { content: "–"; }
