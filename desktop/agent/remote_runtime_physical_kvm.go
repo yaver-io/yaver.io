@@ -67,7 +67,7 @@ func probePhysicalPCKVMTarget() RemoteRuntimeTarget {
 			target.Reason = "Connect the M5Stack USB HID cable directly to the target PC."
 		}
 	} else if !status.Armed {
-		target.Reason = "View is ready. Press the M5Stack button to arm keyboard/mouse control for 60 seconds."
+		target.Reason = "View is ready. Press the M5Stack button to allow keyboard/mouse control for 60 seconds, or hold it for 3 seconds to always allow this box."
 	}
 	return target
 }

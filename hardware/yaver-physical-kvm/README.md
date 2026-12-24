@@ -36,6 +36,13 @@ after account/OAuth bootstrap.
    short exclusive lease; disconnect, timeout, USB loss, or local lock sends
    release-all.
 
+To use the PC while away, hold the button for three seconds after pairing and
+release it. The paired box is then always allowed to send keyboard and mouse
+input, also after a power cut. Hold three seconds again to remove this. Pairing,
+unpairing and firmware updates still need a fresh button press every time.
+AtomS3U light / M5StickS3 screen: off or black = locked, orange = allowed for 60
+seconds, blue = always allowed, red = someone is controlling the PC now.
+
 Hold the AtomS3U button for eight seconds to erase Wi-Fi and pairing state.
 
 ## Reproducible build

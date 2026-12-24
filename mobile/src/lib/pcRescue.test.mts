@@ -41,3 +41,17 @@ test("a second controller stops retries, a restarting PC does not", () => {
   assert.equal(controlProblem({ code: "KVM_SESSION_REFUSED", error: "bridge 409 KVM_USB_NOT_READY: x" }).retry, true);
   assert.equal(controlProblem(null).code, "KVM_UNREACHABLE");
 });
+
+test("trust covers input only, never pairing or firmware updates", () => {
+  const fw = fs.readFileSync(new URL("../../../hardware/yaver-physical-kvm/firmware/src/main.cpp", import.meta.url), "utf8");
+  const body = (name: string) => {
+    const start = fw.indexOf(`static void ${name}() {`);
+    assert.ok(start >= 0, name);
+    return fw.slice(start, fw.indexOf("\n}\n", start));
+  };
+  for (const name of ["handleOpen", "handleHeartbeat"]) assert.match(body(name), /inputAllowed\(\)/, name);
+  for (const name of ["handlePair", "handleUnpair", "handleFirmwareUpload"]) {
+    assert.match(body(name), /beforeDeadline\(armedUntil\)/, name);
+    assert.doesNotMatch(body(name), /inputAllowed\(\)/, name);
+  }
+});

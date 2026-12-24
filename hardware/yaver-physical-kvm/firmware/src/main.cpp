@@ -11,19 +11,30 @@
 #include <esp_system.h>
 #include <mbedtls/md.h>
 #include <mbedtls/sha256.h>
+#ifdef YAVER_KVM_STICKS3
+#include <M5Unified.h>
+#endif
 
 #ifndef YAVER_KVM_VERSION
 #define YAVER_KVM_VERSION "dev"
 #endif
 
-// M5Stack AtomS3U: physical button=GPIO41, RGB data=GPIO35. The released
-// firmware intentionally targets AtomS3U rather than the nonexistent
-// "M5StickS3" named in the original design note. AtomS3U has native USB OTG,
-// so it can enumerate as a real keyboard+mouse without a second MCU.
+// Two boards, one firmware. Both are ESP32-S3 with native USB OTG, so either
+// enumerates as a real keyboard+mouse without a second MCU.
+//   M5Stack AtomS3U:  button=GPIO41, RGB data=GPIO35, USB-A plug.
+//   M5Stack M5StickS3: front button and screen through M5Unified, USB-C.
+#ifdef YAVER_KVM_STICKS3
+static constexpr const char *kBoard = "m5sticks3";
+#else
+static constexpr const char *kBoard = "atoms3u";
 static constexpr uint8_t kArmButton = 41;
+static constexpr uint8_t kLedPin = 35;
+#endif
 static constexpr uint16_t kPort = 8348;
 static constexpr uint16_t kBeaconPort = 19838;
 static constexpr uint32_t kArmMs = 60000;
+static constexpr uint32_t kTrustHoldMs = 3000;
+static constexpr uint32_t kEraseHoldMs = 8000;
 static constexpr uint32_t kLeaseMaxMs = 10000;
 static constexpr uint32_t kHeartbeatGraceMs = 1500;
 static constexpr size_t kMaxTextBytes = 256;
@@ -130,6 +141,9 @@ String wifiSSID;
 String wifiPassword;
 String leaseId;
 uint32_t armedUntil = 0;
+// Set only by holding the physical button: the paired box may then send input at
+// any time. Survives power loss, because the target PC powers this stick.
+bool boxTrusted = false;
 uint32_t leaseUntil = 0;
 uint32_t lastSequence = 0;
 bool usbMounted = false;
@@ -218,6 +232,20 @@ static void releaseAll() {
   Absolute.release();
 }
 
+// Keyboard/mouse input only. Pairing, unpairing and firmware updates always
+// need a fresh button press (armedUntil), so trust never widens to those.
+static bool inputAllowed() {
+  return beforeDeadline(armedUntil) || (boxTrusted && controllerPaired);
+}
+
+static void setTrusted(bool trusted) {
+  boxTrusted = trusted;
+  prefs.begin("yaver-kvm", false);
+  if (trusted) prefs.putBool("trusted", true);
+  else prefs.remove("trusted");
+  prefs.end();
+}
+
 static void closeLease() {
   releaseAll();
   leaseId = "";
@@ -284,9 +312,9 @@ static bool requireReadyLease(JsonDocument &doc) {
     errorReply(409, "KVM_USB_NOT_READY", "The M5Stack is not enumerated as USB HID.", "Connect AtomS3U directly to the target PC with its USB plug.");
     return false;
   }
-  if (!beforeDeadline(armedUntil)) {
+  if (!inputAllowed()) {
     closeLease();
-    errorReply(423, "KVM_LOCAL_ARM_REQUIRED", "Remote input is locally locked.", "Press the AtomS3U button, then retry within 60 seconds.");
+    errorReply(423, "KVM_LOCAL_ARM_REQUIRED", "Remote input is locally locked.", "Press the stick's button to allow input for 60 seconds, or hold it for 3 seconds to always allow this box.");
     return false;
   }
   if (leaseId.isEmpty() || !beforeDeadline(leaseUntil) || String(doc["leaseId"] | "") != leaseId) {
@@ -342,7 +370,7 @@ static void tapKey(uint8_t key) {
 
 static void pollRepeat() {
   if (!repeatKey) return;
-  if (!beforeDeadline(repeatUntil) || !beforeDeadline(armedUntil)) {
+  if (!beforeDeadline(repeatUntil) || !inputAllowed()) {
     stopRepeat();
     return;
   }
@@ -405,7 +433,9 @@ static void writeStatus() {
 	doc["keyboardLayout"] = "us";
   doc["ip"] = WiFi.localIP().toString();
   doc["usbReady"] = usbMounted;
-  doc["armed"] = beforeDeadline(armedUntil);
+  doc["armed"] = inputAllowed();
+  doc["trusted"] = boxTrusted && controllerPaired;
+  doc["board"] = kBoard;
   doc["leaseActive"] = !leaseId.isEmpty() && beforeDeadline(leaseUntil);
   doc["leaseRemainingMs"] = beforeDeadline(leaseUntil) ? leaseUntil - millis() : 0;
   reply(200, doc);
@@ -435,6 +465,7 @@ static void handlePair() {
 	prefs.end();
 	controllerPaired = true;
 	pairedControllerId = controllerId;
+	setTrusted(false);
 	writeStatus();
 }
 
@@ -451,6 +482,7 @@ static void handleUnpair() {
 	prefs.end();
 	controllerPaired = false;
 	pairedControllerId = "";
+	setTrusted(false);
 	writeStatus();
 }
 
@@ -472,7 +504,7 @@ static void handleOpen() {
     errorReply(409, "KVM_USB_NOT_READY", "The M5Stack is not enumerated as USB HID.", "Connect AtomS3U directly to the target PC.");
     return;
   }
-  if (!beforeDeadline(armedUntil)) {
+  if (!inputAllowed()) {
     errorReply(423, "KVM_LOCAL_ARM_REQUIRED", "Remote input is locally locked.", "Press the AtomS3U button, then retry within 60 seconds.");
     return;
   }
@@ -491,7 +523,7 @@ static void handleHeartbeat() {
   if (!authenticated()) return;
   JsonDocument in;
   if (!readJSON(in)) return;
-  if (leaseId.isEmpty() || String(in["leaseId"] | "") != leaseId || !beforeDeadline(armedUntil)) {
+  if (leaseId.isEmpty() || String(in["leaseId"] | "") != leaseId || !inputAllowed()) {
     closeLease();
     errorReply(409, "KVM_LEASE_REQUIRED", "The input lease is missing or expired.", "Acquire a new control lease.");
     return;
@@ -610,6 +642,7 @@ static void saveCommissioning(const String &ssid, const String &password, const 
   prefs.putString("token", token);
   prefs.remove("paired");
   prefs.remove("controller");
+  prefs.remove("trusted");
   prefs.end();
 }
 
@@ -720,6 +753,7 @@ static void loadConfig() {
 	bearerToken = prefs.getString("token", "");
 	controllerPaired = prefs.getBool("paired", false);
 	pairedControllerId = prefs.getString("controller", "");
+	boxTrusted = prefs.getBool("trusted", false);
 	if (controllerPaired && pairedControllerId.isEmpty()) controllerPaired = false;
   prefs.end();
 }
@@ -743,7 +777,9 @@ static void sendBeacon() {
 	doc["pairingState"] = controllerPaired ? "paired" : "unpaired";
 	doc["keyboardLayout"] = "us";
   doc["usbReady"] = usbMounted;
-  doc["armed"] = beforeDeadline(armedUntil);
+  doc["armed"] = inputAllowed();
+  doc["trusted"] = boxTrusted && controllerPaired;
+  doc["board"] = kBoard;
   String body;
   serializeJson(doc, body);
   beacon.beginPacket(IPAddress(255, 255, 255, 255), kBeaconPort);
@@ -756,7 +792,15 @@ void setup() {
   char deviceBuffer[20];
   snprintf(deviceBuffer, sizeof(deviceBuffer), "m5-%012llx", static_cast<unsigned long long>(ESP.getEfuseMac() & 0xffffffffffffULL));
   deviceId = deviceBuffer;
+#ifdef YAVER_KVM_STICKS3
+  auto config = M5.config();
+  config.internal_mic = false;
+  config.internal_spk = false;
+  M5.begin(config);
+  M5.Display.setRotation(0);
+#else
   pinMode(kArmButton, INPUT_PULLUP);
+#endif
   USB.onEvent(usbEvent);
   Mouse.begin();
   Keyboard.begin();
@@ -792,16 +836,60 @@ void setup() {
   server.begin();
 }
 
+static bool buttonDown() {
+#ifdef YAVER_KVM_STICKS3
+  M5.update();
+  return M5.BtnA.isPressed();
+#else
+  return digitalRead(kArmButton) == LOW;
+#endif
+}
+
+// 0 locked, 1 allowed for 60 s, 2 always allowed for the paired box, 3 in use.
+static void showState() {
+  static int shown = -1;
+  const int state = !leaseId.isEmpty() ? 3 : (boxTrusted && controllerPaired) ? 2 : beforeDeadline(armedUntil) ? 1 : 0;
+  if (state == shown) return;
+  shown = state;
+#ifdef YAVER_KVM_STICKS3
+  static const char *lines[] = {"Locked", "Allowed\n60 sec", "Always\nallowed", "In use"};
+  static const uint16_t colors[] = {TFT_BLACK, TFT_ORANGE, TFT_BLUE, TFT_RED};
+  M5.Display.fillScreen(colors[state]);
+  M5.Display.setTextColor(TFT_WHITE, colors[state]);
+  M5.Display.setTextSize(2);
+  M5.Display.setCursor(0, 20);
+  M5.Display.println("Yaver");
+  M5.Display.println();
+  M5.Display.println(lines[state]);
+  if (bearerToken.isEmpty()) M5.Display.println("\nSetup");
+#else
+  static const uint8_t rgb[][3] = {{0, 0, 0}, {40, 20, 0}, {0, 0, 40}, {40, 0, 0}};
+  neopixelWrite(kLedPin, rgb[state][0], rgb[state][1], rgb[state][2]);
+#endif
+}
+
 void loop() {
   server.handleClient();
-  const bool down = digitalRead(kArmButton) == LOW;
+  const bool down = buttonDown();
   static uint32_t buttonDownAt = 0;
   if (down && !buttonWasDown) {
     buttonDownAt = millis();
     armedUntil = millis() + kArmMs;
   }
-  if (!down && buttonWasDown) buttonDownAt = 0;
-  if (down && buttonDownAt && millis() - buttonDownAt > 8000) {
+  if (!down && buttonWasDown) {
+    // Decided on release, so an 8 s erase never also changes trust.
+    if (buttonDownAt && millis() - buttonDownAt >= kTrustHoldMs && controllerPaired) {
+      const bool trust = !boxTrusted;
+      closeLease();
+      if (!trust) {
+        stopRepeat();
+        armedUntil = millis(); // removing trust locks at once
+      }
+      setTrusted(trust);
+    }
+    buttonDownAt = 0;
+  }
+  if (down && buttonDownAt && millis() - buttonDownAt > kEraseHoldMs) {
     closeLease();
     prefs.begin("yaver-kvm", false);
     prefs.clear();
@@ -810,8 +898,9 @@ void loop() {
     ESP.restart();
   }
   buttonWasDown = down;
-  if (!leaseId.isEmpty() && (!beforeDeadline(leaseUntil + kHeartbeatGraceMs) || !beforeDeadline(armedUntil))) closeLease();
+  if (!leaseId.isEmpty() && (!beforeDeadline(leaseUntil + kHeartbeatGraceMs) || !inputAllowed())) closeLease();
   pollRepeat();
+  showState();
   static uint32_t lastBeacon = 0;
   if (millis() - lastBeacon > 2000) {
     lastBeacon = millis();
