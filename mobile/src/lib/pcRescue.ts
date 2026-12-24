@@ -1,0 +1,103 @@
+// Pure helpers for the PC rescue screen (HDMI capture + USB keyboard/mouse).
+// No React Native imports, so the rules are testable with node --test.
+
+export type Modifier = "ctrl" | "alt" | "shift" | "win";
+export const MODIFIERS: readonly Modifier[] = ["ctrl", "alt", "shift", "win"];
+
+export const KEYS: readonly { key: string; label: string }[] = [
+  { key: "esc", label: "Esc" },
+  { key: "tab", label: "Tab" },
+  { key: "enter", label: "Enter" },
+  { key: "up", label: "↑" },
+  { key: "down", label: "↓" },
+  { key: "left", label: "←" },
+  { key: "right", label: "→" },
+  { key: "backspace", label: "⌫" },
+  { key: "delete", label: "Del" },
+  { key: "space", label: "Space" },
+  ...Array.from({ length: 12 }, (_, i) => ({ key: `f${i + 1}`, label: `F${i + 1}` })),
+  { key: "home", label: "Home" },
+  { key: "end", label: "End" },
+  { key: "pageup", label: "PgUp" },
+  { key: "pagedown", label: "PgDn" },
+  { key: "insert", label: "Ins" },
+];
+
+/** Keys PCs commonly read right after power-on. */
+export const START_KEYS = ["f2", "del", "f12", "f10", "esc"] as const;
+
+export type KvmAction = Record<string, string | number>;
+
+export function chord(key: string, mods: readonly Modifier[]): KvmAction {
+  const held = MODIFIERS.filter((m) => mods.includes(m));
+  return { kind: "key", key: [...held, key].join("+") };
+}
+
+/** Splits text into stick-sized pieces. Returns the first character the US
+ *  keyboard layout cannot type instead of silently typing something else. */
+export function textActions(text: string): { actions: KvmAction[]; unsupported?: string } {
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code > 0x7e || (code < 0x20 && ch !== "\n" && ch !== "\t")) return { actions: [], unsupported: ch };
+  }
+  const actions: KvmAction[] = [];
+  // 64 keeps one request short enough that the 10 s lease cannot lapse in it.
+  for (let i = 0; i < text.length; i += 64) actions.push({ kind: "text", text: text.slice(i, i + 64) });
+  return { actions };
+}
+
+export type PointerEvent =
+  | { type: "tap"; button: "left" | "right"; x: number; y: number; w: number; h: number }
+  | { type: "drag"; x: number; y: number; x2: number; y2: number; w: number; h: number }
+  | { type: "wheel"; delta: number };
+
+/** Validates what the WebView reports and turns it into one stick action. */
+export function pointerAction(ev: PointerEvent): KvmAction | null {
+  if (ev.type === "wheel") {
+    const delta = Math.max(-10, Math.min(10, Math.round(ev.delta)));
+    return delta ? { kind: "wheel", delta } : null;
+  }
+  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < ev.w && y < ev.h;
+  if (!(ev.w > 0 && ev.h > 0) || !inside(ev.x, ev.y)) return null;
+  if (ev.type === "tap") return { kind: "tap", button: ev.button, x: ev.x, y: ev.y, width: ev.w, height: ev.h };
+  if (!inside(ev.x2, ev.y2)) return null;
+  return { kind: "drag", x1: ev.x, y1: ev.y, x2: ev.x2, y2: ev.y2, width: ev.w, height: ev.h, durationMs: 250 };
+}
+
+/** Splits a touchpad movement into steps the stick accepts (one byte per axis). */
+export function moveAction(dx: number, dy: number): { action: KvmAction | null; restX: number; restY: number } {
+  const step = (v: number) => Math.max(-120, Math.min(120, Math.trunc(v))) || 0; // never -0
+  const x = step(dx);
+  const y = step(dy);
+  return { action: x || y ? { kind: "move", dx: x, dy: y } : null, restX: dx - x, restY: dy - y };
+}
+
+/** What the screen does next after the box refuses control. */
+export type ControlProblem = { code: string; message: string; retry: boolean };
+
+const PROBLEMS: Record<string, { message: string; retry: boolean }> = {
+  KVM_TAKEN_OVER: { message: "Another device controls this PC now.", retry: false },
+  KVM_LOCAL_ARM_REQUIRED: { message: "Press the button on the USB stick to allow control for 60 seconds.", retry: true },
+  KVM_USB_NOT_READY: { message: "Waiting for the PC to see the USB stick. Is the PC starting?", retry: true },
+  KVM_LEASE_REQUIRED: { message: "Reconnecting to the PC…", retry: true },
+  KVM_NOT_PAIRED: { message: "This box has no USB stick yet. You can still watch the screen.", retry: false },
+  KVM_PAIR_REQUIRED: { message: "The USB stick isn't paired with this box.", retry: false },
+  KVM_AUTH_REQUIRED: { message: "The USB stick refused this box. Pair it again.", retry: false },
+  KVM_KEY_UNSUPPORTED: { message: "The USB stick's software is too old for this key. Update it.", retry: false },
+  KVM_ACTION_UNSUPPORTED: { message: "The USB stick's software is too old for this. Update it.", retry: false },
+  KVM_TEXT_LAYOUT_UNSUPPORTED: { message: "The USB stick can't type one of these characters.", retry: false },
+  KVM_CAPTURE_NO_FRAME: { message: "No picture. Check the HDMI cable and that the PC is on.", retry: true },
+  KVM_CAPTURE_START_FAILED: { message: "The capture card didn't start. Unplug it and plug it in again.", retry: true },
+  KVM_CAPTURE_DEVICE_NOT_FOUND: { message: "The box can't find its capture card.", retry: true },
+};
+
+/** Box errors carry the stick's code inside the text, e.g.
+ *  {code:"KVM_ACTION_REFUSED", error:"KVM_TAKEN_OVER: ..."}. */
+export function controlProblem(body: unknown): ControlProblem {
+  const b = (body && typeof body === "object" ? body : {}) as { code?: unknown; error?: unknown };
+  const text = `${typeof b.error === "string" ? b.error : ""} ${typeof b.code === "string" ? b.code : ""}`;
+  const codes = text.match(/KVM_[A-Z0-9_]+/g) ?? [];
+  const known = codes.find((c) => c in PROBLEMS);
+  if (known) return { code: known, ...PROBLEMS[known] };
+  return { code: codes[0] ?? "KVM_UNREACHABLE", message: "The box didn't answer. Check its power and Wi-Fi.", retry: true };
+}

@@ -45,10 +45,10 @@ func init() {
 		},
 	})
 	registerOpsVerb(opsVerbSpec{
-		Name: "physical_kvm_action", Description: "Send one bounded USB HID action to the enrolled physical PC. Payload {sessionId,kind,text?|key?|x?|y?|x1?|y1?|x2?|y2?|width?|height?|durationMs?|dx?|dy?|button?|delta?}; key accepts chords such as ctrl+l.",
+		Name: "physical_kvm_action", Description: "Send one bounded USB HID action to the enrolled physical PC. Payload {sessionId,kind,text?|key?|x?|y?|x1?|y1?|x2?|y2?|width?|height?|durationMs?|dx?|dy?|button?|delta?}; key accepts chords such as ctrl+l and f1-f12; key_repeat presses one key for durationMs (max 30000) so a restarting PC sees it.",
 		Schema: atvSchema(map[string]interface{}{
 			"sessionId": map[string]interface{}{"type": "string"},
-			"kind":      map[string]interface{}{"type": "string", "description": "text|key|tap|drag|move|click|wheel"},
+			"kind":      map[string]interface{}{"type": "string", "description": "text|key|key_repeat|tap|drag|move|click|wheel"},
 		}), Handler: func(c OpsContext, payload json.RawMessage) OpsResult {
 			var action map[string]any
 			if err := json.Unmarshal(payload, &action); err != nil {

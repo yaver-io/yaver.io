@@ -27,6 +27,10 @@ static constexpr uint32_t kArmMs = 60000;
 static constexpr uint32_t kLeaseMaxMs = 10000;
 static constexpr uint32_t kHeartbeatGraceMs = 1500;
 static constexpr size_t kMaxTextBytes = 256;
+// BIOS keyboard polling can miss a press shorter than one poll interval.
+static constexpr uint32_t kKeyHoldMs = 30;
+static constexpr uint32_t kRepeatEveryMs = 150;
+static constexpr uint32_t kRepeatMaxMs = 30000;
 
 USBHIDKeyboard Keyboard;
 USBHIDMouse Mouse;
@@ -196,6 +200,18 @@ static bool constantTimeEqual(const String &a, const String &b) {
   return diff == 0;
 }
 
+// "Keep pressing F2" while the target restarts. The target drops USB during a
+// restart, which ends the lease, so this deliberately outlives the lease. It is
+// bounded by time and by the local arm window, and any other input cancels it.
+static uint8_t repeatKey = 0;
+static uint32_t repeatUntil = 0;
+static uint32_t repeatNext = 0;
+
+static void stopRepeat() {
+  repeatKey = 0;
+  repeatUntil = 0;
+}
+
 static void releaseAll() {
   Keyboard.releaseAll();
   Mouse.release(MOUSE_ALL);
@@ -297,7 +313,9 @@ static uint8_t namedKey(const String &name) {
   if (name == "escape" || name == "esc") return KEY_ESC;
   if (name == "tab") return KEY_TAB;
   if (name == "backspace") return KEY_BACKSPACE;
-  if (name == "delete") return KEY_DELETE;
+  if (name == "delete" || name == "del") return KEY_DELETE;
+  if (name == "insert") return KEY_INSERT;
+  if (name == "space") return ' ';
   if (name == "up") return KEY_UP_ARROW;
   if (name == "down") return KEY_DOWN_ARROW;
   if (name == "left") return KEY_LEFT_ARROW;
@@ -306,8 +324,31 @@ static uint8_t namedKey(const String &name) {
   if (name == "end") return KEY_END;
   if (name == "pageup") return KEY_PAGE_UP;
   if (name == "pagedown") return KEY_PAGE_DOWN;
+  if (name.length() >= 2 && name.length() <= 3 && name[0] == 'f' && isDigit(name[1]) && name[1] != '0' &&
+      (name.length() == 2 || isDigit(name[2]))) {
+    const int number = name.substring(1).toInt();
+    // KEY_F1..KEY_F12 are consecutive in USBHIDKeyboard.h.
+    return number <= 12 ? static_cast<uint8_t>(KEY_F1 + number - 1) : 0;
+  }
   if (name.length() == 1) return static_cast<uint8_t>(name[0]);
   return 0;
+}
+
+static void tapKey(uint8_t key) {
+  Keyboard.press(key);
+  delay(kKeyHoldMs);
+  Keyboard.release(key);
+}
+
+static void pollRepeat() {
+  if (!repeatKey) return;
+  if (!beforeDeadline(repeatUntil) || !beforeDeadline(armedUntil)) {
+    stopRepeat();
+    return;
+  }
+  if (!usbMounted || beforeDeadline(repeatNext)) return;
+  repeatNext = millis() + kRepeatEveryMs;
+  tapKey(repeatKey);
 }
 
 static bool sendKeyChord(String chord) {
@@ -317,7 +358,7 @@ static bool sendKeyChord(String chord) {
   if (chord.indexOf('+') < 0) {
     const uint8_t key = namedKey(chord);
     if (!key) return false;
-    Keyboard.write(key);
+    tapKey(key);
     return true;
   }
   uint8_t pressed = 0;
@@ -340,7 +381,7 @@ static bool sendKeyChord(String chord) {
     Keyboard.releaseAll();
     return false;
   }
-  delay(12);
+  delay(kKeyHoldMs);
   Keyboard.releaseAll();
   return true;
 }
@@ -464,6 +505,7 @@ static void handleHeartbeat() {
 
 static void handleClose() {
   if (!authenticated()) return;
+  stopRepeat();
   closeLease();
   JsonDocument out;
   out["ok"] = true;
@@ -472,6 +514,7 @@ static void handleClose() {
 
 static void handleReleaseAll() {
   if (!authenticated()) return;
+  stopRepeat();
   closeLease();
   JsonDocument out;
   out["ok"] = true;
@@ -482,6 +525,7 @@ static void handleAction() {
   JsonDocument in;
   if (!requireReadyLease(in)) return;
   const String kind = String(in["kind"] | "");
+  stopRepeat();
   if (kind == "text") {
     const String value = String(in["text"] | "");
     if (value.length() == 0 || value.length() > kMaxTextBytes) {
@@ -498,6 +542,18 @@ static void handleAction() {
       errorReply(400, "KVM_KEY_UNSUPPORTED", "That key name is not supported.", "Use a printable character or a named navigation key.");
       return;
     }
+  } else if (kind == "key_repeat") {
+    String name = String(in["key"] | "");
+    name.trim();
+    name.toLowerCase();
+    const uint8_t key = namedKey(name);
+    if (!key) {
+      errorReply(400, "KVM_KEY_UNSUPPORTED", "That key name is not supported.", "Use one named key such as f2, f12, del, or esc.");
+      return;
+    }
+    repeatKey = key;
+    repeatNext = millis();
+    repeatUntil = millis() + constrain(in["durationMs"] | 15000, 1000, static_cast<int>(kRepeatMaxMs));
   } else if (kind == "move") {
     int dx = constrain(in["dx"] | 0, -127, 127);
     int dy = constrain(in["dy"] | 0, -127, 127);
@@ -518,7 +574,8 @@ static void handleAction() {
     const uint16_t ax = static_cast<uint32_t>(px) * 32767U / static_cast<uint32_t>(width - 1 > 0 ? width - 1 : 1);
     const uint16_t ay = static_cast<uint32_t>(py) * 32767U / static_cast<uint32_t>(height - 1 > 0 ? height - 1 : 1);
     Absolute.moveTo(ax, ay);
-    Absolute.click(MOUSE_LEFT);
+    const String button = String(in["button"] | "left");
+    Absolute.click(button == "right" ? MOUSE_RIGHT : button == "middle" ? MOUSE_MIDDLE : MOUSE_LEFT);
   } else if (kind == "drag") {
     const int width = in["width"] | 0;
     const int height = in["height"] | 0;
@@ -537,7 +594,7 @@ static void handleAction() {
   } else if (kind == "wheel") {
     Mouse.move(0, 0, constrain(in["delta"] | 0, -127, 127));
   } else {
-    errorReply(400, "KVM_ACTION_UNSUPPORTED", "That input action is not supported.", "Use text, key, move, click, or wheel.");
+    errorReply(400, "KVM_ACTION_UNSUPPORTED", "That input action is not supported.", "Use text, key, key_repeat, tap, drag, move, click, or wheel.");
     return;
   }
   JsonDocument out;
@@ -754,6 +811,7 @@ void loop() {
   }
   buttonWasDown = down;
   if (!leaseId.isEmpty() && (!beforeDeadline(leaseUntil + kHeartbeatGraceMs) || !beforeDeadline(armedUntil))) closeLease();
+  pollRepeat();
   static uint32_t lastBeacon = 0;
   if (millis() - lastBeacon > 2000) {
     lastBeacon = millis();

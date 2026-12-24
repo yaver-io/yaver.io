@@ -565,6 +565,18 @@ func (m *physicalKVMManager) open(ctx context.Context) (string, error) {
 	return sessionID, nil
 }
 
+// refuse separates "another device took control" from "the lease ended", so a
+// phone can reconnect after a PC restart without fighting a second controller.
+func (s physicalKVMSession) refuse(sessionID string) error {
+	if s.ID == "" || s.LeaseID == "" || sessionID == "" {
+		return fmt.Errorf("KVM_LEASE_REQUIRED: acquire a fresh control lease")
+	}
+	if sessionID != s.ID {
+		return fmt.Errorf("KVM_TAKEN_OVER: another device controls this PC")
+	}
+	return nil
+}
+
 func (m *physicalKVMManager) action(ctx context.Context, sessionID string, action map[string]any) (uint32, error) {
 	// Serialize assignment and delivery. If two requests were allowed to leave
 	// concurrently, sequence 2 could reach the bridge before sequence 1 and
@@ -572,9 +584,9 @@ func (m *physicalKVMManager) action(ctx context.Context, sessionID string, actio
 	m.actionMu.Lock()
 	defer m.actionMu.Unlock()
 	m.mu.Lock()
-	if m.session.ID == "" || sessionID != m.session.ID {
+	if err := m.session.refuse(sessionID); err != nil {
 		m.mu.Unlock()
-		return 0, fmt.Errorf("KVM_LEASE_REQUIRED: acquire a fresh control lease")
+		return 0, err
 	}
 	m.session.Seq++
 	seq := m.session.Seq
@@ -622,9 +634,9 @@ func (m *physicalKVMManager) actionCurrent(ctx context.Context, action map[strin
 
 func (m *physicalKVMManager) heartbeat(ctx context.Context, sessionID string) error {
 	m.mu.Lock()
-	if sessionID != m.session.ID || m.session.LeaseID == "" {
+	if err := m.session.refuse(sessionID); err != nil {
 		m.mu.Unlock()
-		return fmt.Errorf("KVM_LEASE_REQUIRED: acquire a fresh control lease")
+		return err
 	}
 	leaseID := m.session.LeaseID
 	m.mu.Unlock()
@@ -860,6 +872,24 @@ func (s *HTTPServer) handlePhysicalKVMCapture(w http.ResponseWriter, r *http.Req
 	default:
 		jsonError(w, http.StatusMethodNotAllowed, "use GET or POST")
 	}
+}
+
+// handlePhysicalKVMView starts the PC's picture. It works without the stick.
+func (s *HTTPServer) handlePhysicalKVMView(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonError(w, http.StatusMethodNotAllowed, "use POST")
+		return
+	}
+	if err := startPhysicalKVMCapture(r.Context()); err != nil {
+		code, _, found := strings.Cut(err.Error(), ":")
+		if !found || !strings.HasPrefix(code, "KVM_") {
+			code = "KVM_VIEW_FAILED"
+		}
+		jsonReply(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "code": code, "error": err.Error()})
+		return
+	}
+	dims := captureFrameDims()
+	jsonReply(w, http.StatusOK, map[string]any{"ok": true, "width": dims.Width, "height": dims.Height})
 }
 
 func (s *HTTPServer) handlePhysicalKVMReleaseAll(w http.ResponseWriter, r *http.Request) {

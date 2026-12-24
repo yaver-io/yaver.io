@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { KEYS, START_KEYS, chord, controlProblem, moveAction, pointerAction, textActions } from "./pcRescue.ts";
+
+test("every key the phone offers exists in the stick firmware", () => {
+  const fw = fs.readFileSync(new URL("../../../hardware/yaver-physical-kvm/firmware/src/main.cpp", import.meta.url), "utf8");
+  assert.match(fw, /KEY_F1 \+ number - 1/);
+  for (const key of [...KEYS.map((k) => k.key), ...START_KEYS, "ctrl", "alt", "shift", "win"]) {
+    if (/^f([1-9]|1[0-2])$/.test(key)) continue;
+    assert.ok(fw.includes(`name == "${key}"`), `firmware has no key "${key}"`);
+  }
+  assert.ok(fw.includes('kind == "key_repeat"'));
+});
+
+test("chords keep modifier order", () => {
+  assert.deepEqual(chord("delete", ["alt", "ctrl"]), { kind: "key", key: "ctrl+alt+delete" });
+  assert.deepEqual(chord("f2", []), { kind: "key", key: "f2" });
+});
+
+test("text is split and never typed wrongly", () => {
+  assert.equal(textActions("a".repeat(130)).actions.length, 3);
+  assert.deepEqual(textActions("sudo ş"), { actions: [], unsupported: "ş" });
+});
+
+test("pointer events outside the picture are dropped", () => {
+  assert.equal(pointerAction({ type: "tap", button: "left", x: 1280, y: 5, w: 1280, h: 720 }), null);
+  assert.equal(pointerAction({ type: "tap", button: "left", x: NaN, y: 5, w: 1280, h: 720 }), null);
+  assert.deepEqual(pointerAction({ type: "tap", button: "right", x: 10, y: 5, w: 1280, h: 720 }),
+    { kind: "tap", button: "right", x: 10, y: 5, width: 1280, height: 720 });
+  assert.equal(pointerAction({ type: "wheel", delta: 0 }), null);
+});
+
+test("touchpad movement is never lost, only split", () => {
+  assert.deepEqual(moveAction(300, -0.4), { action: { kind: "move", dx: 120, dy: 0 }, restX: 180, restY: -0.4 });
+  assert.equal(moveAction(0.6, 0.2).action, null);
+});
+
+test("a second controller stops retries, a restarting PC does not", () => {
+  assert.equal(controlProblem({ code: "KVM_ACTION_REFUSED", error: "KVM_TAKEN_OVER: another device" }).retry, false);
+  assert.equal(controlProblem({ code: "KVM_SESSION_REFUSED", error: "bridge 409 KVM_USB_NOT_READY: x" }).retry, true);
+  assert.equal(controlProblem(null).code, "KVM_UNREACHABLE");
+});

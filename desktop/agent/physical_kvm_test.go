@@ -165,3 +165,40 @@ func TestPhysicalKVMRemoteRuntimeTargetIsRegistered(t *testing.T) {
 		t.Fatalf("desktop capabilities omit %s: %+v", physicalKVMTargetID, caps.Targets)
 	}
 }
+
+func TestPhysicalKVMSessionSeparatesTakeoverFromEndedLease(t *testing.T) {
+	held := physicalKVMSession{ID: "kvm-new", LeaseID: "lease"}
+	for name, tc := range map[string]struct {
+		session   physicalKVMSession
+		sessionID string
+		code      string
+	}{
+		"owner":      {held, "kvm-new", ""},
+		"taken over": {held, "kvm-old", "KVM_TAKEN_OVER"},
+		"ended":      {physicalKVMSession{}, "kvm-old", "KVM_LEASE_REQUIRED"},
+		"no session": {held, "", "KVM_LEASE_REQUIRED"},
+	} {
+		err := tc.session.refuse(tc.sessionID)
+		if tc.code == "" && err != nil || tc.code != "" && (err == nil || !strings.HasPrefix(err.Error(), tc.code+":")) {
+			t.Errorf("%s: refuse = %v, want %q", name, err, tc.code)
+		}
+	}
+}
+
+func TestPhysicalKVMViewNeedsNoInputBridge(t *testing.T) {
+	captureStream.mu.Lock()
+	oldOn, oldLatest, oldAt, oldW, oldH := captureStream.on, captureStream.latest, captureStream.lastFrameAt, captureStream.width, captureStream.height
+	captureStream.on, captureStream.latest, captureStream.lastFrameAt = true, []byte{0xff, 0xd8, 0xff, 0xd9}, time.Now()
+	captureStream.width, captureStream.height = 1280, 720
+	captureStream.mu.Unlock()
+	defer func() {
+		captureStream.mu.Lock()
+		captureStream.on, captureStream.latest, captureStream.lastFrameAt, captureStream.width, captureStream.height = oldOn, oldLatest, oldAt, oldW, oldH
+		captureStream.mu.Unlock()
+	}()
+	w := httptest.NewRecorder()
+	(&HTTPServer{}).handlePhysicalKVMView(w, httptest.NewRequest(http.MethodPost, "/kvm/view", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"width":1280`) {
+		t.Fatalf("view without a paired stick = %d %s", w.Code, w.Body.String())
+	}
+}

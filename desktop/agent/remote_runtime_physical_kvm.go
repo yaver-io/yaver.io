@@ -87,27 +87,37 @@ func (physicalPCKVMTarget) Attach(ctx context.Context) (string, error) {
 	if !status.USBReady {
 		return "", fmt.Errorf("KVM_USB_NOT_READY: connect the M5Stack directly to the target PC")
 	}
+	if err := startPhysicalKVMCapture(ctx); err != nil {
+		return "", err
+	}
+	return status.DeviceID, nil
+}
+
+// startPhysicalKVMCapture opens the selected card and waits for a real frame.
+// It never needs the input bridge: a PC's screen stays viewable while the USB
+// stick is missing, unpaired, or locked.
+func startPhysicalKVMCapture(ctx context.Context) error {
 	if !captureStream.running() {
 		device, err := physicalKVM.selectedCaptureDevice()
 		if err != nil {
-			return "", err
+			return err
 		}
 		if err := captureStream.start(device, 10, 1280, 720, 7); err != nil {
-			return "", fmt.Errorf("KVM_CAPTURE_START_FAILED: %w", err)
+			return fmt.Errorf("KVM_CAPTURE_START_FAILED: %w", err)
 		}
 	}
 	deadline := time.Now().Add(4 * time.Second)
 	for time.Now().Before(deadline) {
 		if len(captureStream.frame()) > 0 {
-			return status.DeviceID, nil
+			return nil
 		}
 		select {
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return ctx.Err()
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	return "", fmt.Errorf("KVM_CAPTURE_NO_FRAME: capture opened but no freshly decoded HDMI frame arrived")
+	return fmt.Errorf("KVM_CAPTURE_NO_FRAME: capture opened but no freshly decoded HDMI frame arrived")
 }
 
 func (physicalPCKVMTarget) Tap(ctx context.Context, _ string, x, y int) error {

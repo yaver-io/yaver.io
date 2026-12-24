@@ -615,6 +615,7 @@ func (s *HTTPServer) Start(ctx context.Context) error {
 	mux.HandleFunc("/kvm/session/", s.auth(s.handlePhysicalKVMSession))
 	mux.HandleFunc("/kvm/action", s.auth(s.handlePhysicalKVMAction))
 	mux.HandleFunc("/kvm/capture", s.auth(s.handlePhysicalKVMCapture))
+	mux.HandleFunc("/kvm/view", s.auth(s.handlePhysicalKVMView))
 	mux.HandleFunc("/kvm/release-all", s.auth(s.handlePhysicalKVMReleaseAll))
 	mux.HandleFunc("/kvm/firmware", s.auth(s.handlePhysicalKVMFirmware))
 	// Apple TV now-playing metadata SSE (delta push to phone / car / glass).
