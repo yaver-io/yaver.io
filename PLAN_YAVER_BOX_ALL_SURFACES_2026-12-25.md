@@ -138,6 +138,10 @@ Audit of the current state: `AUDIT_BOX_PIVOT_ALL_SURFACES_2026-12-25.md`.
     text on screen, type, mouse, power, list and stop programs, start a tool, rescue drive.
     Not tied to one AI vendor. Same rules as the app: owner only, and typing without questions,
     power off and anything that erases a disk wait for a yes in the app.
+    Remote PC use: the same tools work from far away (AI client on the phone, the web or
+    another computer), through the owner's sign-in, so the AI can use the PC like a person at
+    the screen: look, click, type, step by step. Works on a PC with nothing installed, in the
+    BIOS too.
 
 ### Phase 2: phone app (iOS + Android), the main surface
 
