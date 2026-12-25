@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { startAuthentication, startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { CONVEX_URL } from "@/lib/constants";
 import { SIGNED_IN_HOME, signInDestination } from "@/lib/signInNext";
+import { DESKTOP_OLD_PROGRAM, DESKTOP_STATE_PARAM, desktopState, sendDesktopHandoff } from "@/lib/desktopHandoff";
 import {
   normalizePrivateVpsUrl,
   privateVpsUrlFromQr,
@@ -136,6 +137,10 @@ function AuthContent() {
   const error = params.get("error");
   const client = params.get("client") || "web";
   const isSdkPopup = client === "sdk";
+  // Yaver on this computer puts its own one-time code on this address; the
+  // sign-in is handed back in a POST body with it (lib/desktopHandoff.ts).
+  const dstate = desktopState(params.get(DESKTOP_STATE_PARAM));
+  const desktopBlocked = client === "desktop" && !dstate;
   // Pages send their own path as `return`; older ones as `next`. Both are read,
   // and only a path on this site is accepted (lib/signInNext.ts).
   const returnUrl = signInDestination(params);
@@ -208,7 +213,8 @@ function AuthContent() {
 
   const redirectAfterAuth = async (token: string) => {
     if (client === "desktop") {
-      window.location.href = `http://127.0.0.1:19836/callback?token=${token}`;
+      const problem = sendDesktopHandoff(document, token, dstate);
+      if (problem) setFormError(problem);
       return;
     }
 
@@ -318,7 +324,7 @@ function AuthContent() {
       }
       const data = await finishRes.json();
       if (data.requires2fa && data.pendingToken) {
-        const totpUrl = `/auth/totp?pendingToken=${encodeURIComponent(data.pendingToken)}&client=${encodeURIComponent(client)}`;
+        const totpUrl = `/auth/totp?pendingToken=${encodeURIComponent(data.pendingToken)}&client=${encodeURIComponent(client)}${dstate ? `&${DESKTOP_STATE_PARAM}=${dstate}` : ""}`;
         window.location.href = returnUrl
           ? `${totpUrl}&return=${encodeURIComponent(returnUrl)}`
           : totpUrl;
@@ -443,7 +449,12 @@ function AuthContent() {
   };
 
   const handleOAuth = (provider: "google" | "microsoft" | "apple" | "github" | "gitlab") => {
+    if (desktopBlocked) {
+      setFormError(DESKTOP_OLD_PROGRAM);
+      return;
+    }
     const qs = new URLSearchParams({ client });
+    if (dstate) qs.set(DESKTOP_STATE_PARAM, dstate);
     if (returnUrl) {
       qs.set("return", returnUrl);
     }
@@ -535,7 +546,7 @@ function AuthContent() {
 
       // 2FA required
       if (data.requires2fa && data.pendingToken) {
-        const totpUrl = `/auth/totp?pendingToken=${data.pendingToken}&client=${client}`;
+        const totpUrl = `/auth/totp?pendingToken=${data.pendingToken}&client=${client}${dstate ? `&${DESKTOP_STATE_PARAM}=${dstate}` : ""}`;
         window.location.href = returnUrl
           ? `${totpUrl}&return=${encodeURIComponent(returnUrl)}`
           : totpUrl;
@@ -566,7 +577,7 @@ function AuthContent() {
     }
   };
 
-  const displayError = formError || friendlyOAuthError(error);
+  const displayError = formError || (desktopBlocked ? DESKTOP_OLD_PROGRAM : null) || friendlyOAuthError(error);
   const containerClass = isSdkPopup
     ? "w-full max-w-[380px] rounded-3xl border border-surface-800 bg-surface-950/95 px-6 py-6 shadow-2xl shadow-black/40"
     : "w-full max-w-sm";

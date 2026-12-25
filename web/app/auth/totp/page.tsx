@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState, useRef } from "react";
 import { CONVEX_URL } from "@/lib/constants";
 import { SIGNED_IN_HOME, signInDestination } from "@/lib/signInNext";
+import { DESKTOP_STATE_PARAM, sendDesktopHandoff } from "@/lib/desktopHandoff";
 
 function sanitizeCallbackOrigin(value?: string | null): string | undefined {
   if (!value) return undefined;
@@ -78,7 +79,12 @@ function TotpContent() {
 
       // Redirect based on client type
       if (client === "desktop") {
-        window.location.href = `http://127.0.0.1:19836/callback?token=${token}`;
+        // In a POST body with the waiting program's own one-time code, never in an address.
+        const problem = sendDesktopHandoff(document, token, params.get(DESKTOP_STATE_PARAM));
+        if (problem) {
+          setErrorMsg(problem);
+          setStatus("error");
+        }
         return;
       }
 

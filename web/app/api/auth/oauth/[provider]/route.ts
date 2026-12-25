@@ -7,6 +7,7 @@ import {
   buildAuthorizationUrl,
   sanitizeReturnTo,
 } from "@/lib/oauth";
+import { DESKTOP_OLD_PROGRAM, DESKTOP_STATE_PARAM, desktopState as readDesktopState } from "@/lib/desktopHandoff";
 
 const VALID_PROVIDERS = new Set<OAuthProvider>([
   "google",
@@ -49,10 +50,17 @@ export async function GET(
       { status: 400 }
     );
   }
+  // Yaver on a computer is answered in a POST body tied to its own one-time
+  // code. Without the code there is nothing safe to answer with: say so now,
+  // before anyone signs in.
+  const desktopState = client === "desktop" ? readDesktopState(url.searchParams.get(DESKTOP_STATE_PARAM)) : "";
+  if (client === "desktop" && !desktopState) {
+    return NextResponse.json({ error: DESKTOP_OLD_PROGRAM }, { status: 400 });
+  }
   const intent = url.searchParams.get("intent") === "link" ? "link" : "signin";
   const linkToken = url.searchParams.get("linkToken") || undefined;
 
-  const state = encodeOAuthState({ client, returnTo, intent, linkToken, openerOrigin });
+  const state = encodeOAuthState({ client, returnTo, intent, linkToken, openerOrigin, ...(desktopState ? { desktopState } : {}) });
   const authUrl = buildAuthorizationUrl(provider, state);
 
   return NextResponse.redirect(authUrl);

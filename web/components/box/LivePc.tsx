@@ -16,10 +16,11 @@ import {
   type BoxAction, type BoxScreen, type ControlProblem, type PowerDo, type PowerState,
 } from "@/lib/boxLive";
 import { MORE_KEYS, keySpoken } from "@/lib/boxMore";
-import { asProblem, boxAsk, boxFrame, framePauseMs, type BoxLine } from "./boxWay";
-import { BLUE, Button, GRAY, INK, PALE, QuestionBar, RED, type Ask as AskBox, type Question } from "./kit";
+import { asProblem, boxAsk, boxAskRaw, boxFrame, framePauseMs, type BoxLine } from "./boxWay";
+import { BLUE, Button, GRAY, INK, PALE, QuestionBar, RED, type Ask as AskBox, type AskRaw, type Question } from "./kit";
 import KeepPanel from "./KeepPanel";
 import RunningPanel from "./RunningPanel";
+import PhonesPanel from "./PhonesPanel";
 
 /** The PC this page shows, and how to reach its box. */
 export type LiveTarget = {
@@ -37,7 +38,7 @@ const NO_ANSWER = "The box didn't answer. Check its power and Wi-Fi.";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Panel = "" | "power" | "paste" | "keys" | "running" | "keep";
+type Panel = "" | "power" | "paste" | "keys" | "running" | "keep" | "phones";
 
 export default function LivePc({ target }: { target: LiveTarget }) {
   const targetRef = useRef(target);
@@ -379,6 +380,11 @@ export default function LivePc({ target }: { target: LiveTarget }) {
     return boxAsk(client, path, init, timeoutMs);
   }, [client]);
 
+  const askBoxRaw = useCallback<AskRaw>((path, init, timeoutMs) => {
+    if (!client) return Promise.resolve({ status: 0, body: null });
+    return boxAskRaw(client, path, init, timeoutMs);
+  }, [client]);
+
   // ── Typing a text in the PC's own keyboard layout ───────────────────────
   const typeText = useCallback(async () => {
     if (!client || !pasteText) return;
@@ -566,7 +572,8 @@ export default function LivePc({ target }: { target: LiveTarget }) {
       ) : null}
 
       {panel === "running" && canAsk ? <RunningPanel ask={askBox} setQuestion={setAsk} onClose={() => setPanel("")} /> : null}
-      {panel === "keep" && canAsk && !target.guest ? <KeepPanel ask={askBox} setQuestion={setAsk} onClose={() => setPanel("")} /> : null}
+      {panel === "keep" && canAsk && !target.guest ? <KeepPanel ask={askBox} setQuestion={setAsk} onClose={() => setPanel("")} pcName={name} /> : null}
+      {panel === "phones" && canAsk && !target.guest ? <PhonesPanel askRaw={askBoxRaw} onClose={() => setPanel("")} /> : null}
 
       <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2" style={{ borderColor: GRAY }}>
         {KEY_BAR.map((k) => (
@@ -580,7 +587,10 @@ export default function LivePc({ target }: { target: LiveTarget }) {
         <span className="flex-1" />
         <Button label="What is running" pressed={panel === "running"} disabled={!canAsk} onClick={() => { setProblem(null); setPanel((p) => (p === "running" ? "" : "running")); }} />
         {target.guest ? null : (
-          <Button label="Keep it running" pressed={panel === "keep"} disabled={!canAsk} onClick={() => { setProblem(null); setPanel((p) => (p === "keep" ? "" : "keep")); }} />
+          <>
+            <Button label="Keep it running" pressed={panel === "keep"} disabled={!canAsk} onClick={() => { setProblem(null); setPanel((p) => (p === "keep" ? "" : "keep")); }} />
+            <Button label="Phones" name="Phones that can use the box without internet" pressed={panel === "phones"} disabled={!canAsk} onClick={() => { setProblem(null); setPanel((p) => (p === "phones" ? "" : "phones")); }} />
+          </>
         )}
         <Button label={full ? "Leave full screen" : "Full screen"} onClick={toggleFull} />
         <Button label="Power" pressed={powerOpen} disabled={!canAsk} onClick={() => { setProblem(null); setPowerOpen(!powerOpen); }} />

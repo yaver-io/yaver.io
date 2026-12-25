@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { safeSitePath } from "./signInNext.ts";
+import { provenEmail } from "./oauthEmail.ts";
 
 export type OAuthProvider =
   | "google"
@@ -112,6 +113,8 @@ type OAuthState = {
   intent?: "signin" | "link";
   linkToken?: string;
   openerOrigin?: string;
+  /** One-time code of Yaver waiting on this computer (lib/desktopHandoff.ts). */
+  desktopState?: string;
   iat?: number;
 };
 
@@ -297,6 +300,8 @@ export async function exchangeCodeForTokens(
 
 export type OAuthUserInfo = {
   email: string;
+  /** Always true: an address the provider did not prove is refused, never returned. */
+  emailProven: true;
   name?: string;
   providerId: string;
   avatarUrl?: string;
@@ -322,12 +327,17 @@ async function verifyProviderIdToken(
   return payload as Record<string, unknown>;
 }
 
-function providerEmailVerified(provider: OAuthProvider, payload: Record<string, unknown>): boolean {
-  const claim = payload.email_verified ?? payload.verified_email;
-  if (claim === true || claim === "true") return true;
-  if (provider === "apple" && payload.is_private_email === true) return true;
-  return false;
+// Only an address the provider PROVED is ever returned (lib/oauthEmail.ts,
+// audit item O9). An unproven address stops the sign-in with a plain sentence;
+// it is never passed on. `emailProven` is therefore always true here: the
+// backend has no field for it yet, so the refusal is the guard.
+function requireProven(provider: OAuthProvider, claims: Record<string, unknown>, githubEmails?: unknown): string {
+  const decided = provenEmail(provider, claims, githubEmails);
+  if (!decided.proven) throw new Error(decided.reason);
+  return decided.email;
 }
+
+const PROVIDER_TIMEOUT_MS = 15_000;
 
 export async function getUserInfo(
   provider: OAuthProvider,
@@ -336,11 +346,9 @@ export async function getUserInfo(
   if (provider === "apple") {
     if (!tokens.id_token) throw new Error("Apple did not return id_token");
     const payload = await verifyProviderIdToken(provider, tokens.id_token);
-    if (!providerEmailVerified(provider, payload)) {
-      throw new Error("Apple email is not verified");
-    }
     return {
-      email: payload.email as string,
+      email: requireProven(provider, payload),
+      emailProven: true,
       name: undefined,
       providerId: payload.sub as string,
     };
@@ -350,7 +358,8 @@ export async function getUserInfo(
     if (!tokens.id_token) throw new Error("Microsoft did not return id_token");
     const payload = await verifyProviderIdToken(provider, tokens.id_token);
     return {
-      email: (payload.email || payload.preferred_username) as string,
+      email: requireProven(provider, payload),
+      emailProven: true,
       name: payload.name as string | undefined,
       providerId: payload.sub as string,
     };
@@ -364,6 +373,7 @@ export async function getUserInfo(
       Accept: "application/json",
       "User-Agent": "Yaver OAuth",
     },
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
   });
 
   if (!res.ok) {
@@ -373,11 +383,9 @@ export async function getUserInfo(
   const data = await res.json();
 
   if (provider === "google") {
-    if (data.email_verified !== true && data.verified_email !== true) {
-      throw new Error("Google email is not verified");
-    }
     return {
-      email: data.email,
+      email: requireProven(provider, data),
+      emailProven: true,
       name: data.name,
       providerId: data.id,
       avatarUrl: data.picture,
@@ -385,31 +393,22 @@ export async function getUserInfo(
   }
 
   if (provider === "github") {
-    let email = typeof data.email === "string" ? data.email : "";
-    if (!email) {
-      const emailsRes = await fetch(config.emailUrl || "https://api.github.com/user/emails", {
-        headers: {
-          Authorization: `Bearer ${tokens.access_token}`,
-          Accept: "application/json",
-          "User-Agent": "Yaver OAuth",
-        },
-      });
-      if (!emailsRes.ok) {
-        throw new Error(`GitHub email request failed: ${await emailsRes.text()}`);
-      }
-      const emails = await emailsRes.json();
-      if (Array.isArray(emails)) {
-        const primaryVerified = emails.find((entry) => entry?.primary && entry?.verified && typeof entry?.email === "string");
-        const verified = emails.find((entry) => entry?.verified && typeof entry?.email === "string");
-        const anyEmail = emails.find((entry) => typeof entry?.email === "string");
-        email = primaryVerified?.email || verified?.email || anyEmail?.email || "";
-      }
+    // The profile's own address proves nothing; always ask the e-mail list.
+    const emailsRes = await fetch(config.emailUrl || "https://api.github.com/user/emails", {
+      headers: {
+        Authorization: `Bearer ${tokens.access_token}`,
+        Accept: "application/json",
+        "User-Agent": "Yaver OAuth",
+      },
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+    });
+    if (!emailsRes.ok) {
+      throw new Error(`GitHub email request failed: ${await emailsRes.text()}`);
     }
-    if (!email) {
-      throw new Error("GitHub did not return an email address");
-    }
+    const emails = await emailsRes.json();
     return {
-      email,
+      email: requireProven(provider, data, emails),
+      emailProven: true,
       name: data.name || data.login,
       providerId: String(data.id),
       avatarUrl: data.avatar_url,
@@ -419,7 +418,8 @@ export async function getUserInfo(
 
   if (provider === "gitlab") {
     return {
-      email: data.email,
+      email: requireProven(provider, data),
+      emailProven: true,
       name: data.name || data.nickname || data.preferred_username,
       providerId: String(data.sub),
       avatarUrl: data.picture,

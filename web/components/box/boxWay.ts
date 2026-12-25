@@ -15,6 +15,8 @@ import { CONVEX_URL } from "@/lib/constants";
 import type { Device } from "@/lib/use-devices";
 import { controlProblem, type ControlProblem } from "@/lib/boxLive";
 import { accessMessage, ticketNeedsRenewal } from "@/lib/boxMore";
+import { storedPrivateVpsAddress } from "@/lib/privateVps";
+import { sharedAskWay } from "@/lib/sharedAsk";
 
 /** What the PC pages need from a connection to a box. AgentClient is one. */
 export interface BoxLine {
@@ -73,12 +75,16 @@ export function closeBox(deviceId: string): void {
 
 // ── A box somebody shared with me ───────────────────────────────────────────
 
-/** One question to our account server about shared PCs (web/app/api/box). */
+/** One question to our account server about shared PCs (web/app/api/box).
+ *  With a private server saved in this browser the sign-in belongs to that
+ *  server and is never sent to this site (lib/sharedAsk.ts): nothing is asked. */
 export async function askAboutShared(token: string, body: { do: "for_me" | "accept" | "unshare" | "ticket"; id?: string; deviceId?: string }): Promise<any> {
+  const way = sharedAskWay(storedPrivateVpsAddress());
+  if (way.kind === "none") throw new BoxError({ code: "PRIVATE_SERVER", message: way.sentence, retry: false });
   let status = 0;
   let reply: any = null;
   try {
-    const res = await fetch("/api/box", {
+    const res = await fetch(way.url, {
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(SERVER_WAIT_MS + 2000),
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
@@ -176,6 +182,29 @@ export async function boxAsk(
   }
   if (!ok) throw new BoxError(controlProblem(parsed));
   return parsed;
+}
+
+/** One request to the box where the page needs the box's own answer also when
+ *  it says no (for example 409 with a sentence to ask about). Never throws:
+ *  status 0 means no answer came in time. */
+export async function boxAskRaw(
+  client: BoxLine, path: string, init: { method: "GET" | "POST" | "DELETE"; body?: unknown } = { method: "GET" }, timeoutMs = 15000,
+): Promise<{ status: number; body: unknown }> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), timeoutMs);
+  try {
+    const res = await client.agentFetch(path, {
+      method: init.method,
+      signal: stop.signal,
+      cache: "no-store",
+      ...(init.body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.body) }),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  } catch {
+    return { status: 0, body: null };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** One still picture of the PC's screen, as a local picture address. The

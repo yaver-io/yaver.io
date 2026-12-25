@@ -149,6 +149,7 @@ export default function PcsPage() {
       {devices.length || shared.boxes.length ? (
         <p className="mt-6 text-[15px]">To add another box, use the Yaver app on your phone.</p>
       ) : null}
+      {shared.notice ? <p className="mt-2 text-[15px]">{shared.notice}</p> : null}
     </Shell>
   );
 }

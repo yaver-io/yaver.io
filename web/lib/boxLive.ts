@@ -193,6 +193,8 @@ const PROBLEMS: Record<string, { message: string; retry: boolean }> = {
   KVM_POWER_WAKE_FAILED: { message: "The wake-up message could not be sent.", retry: false },
   KVM_POWER_BAD_ADDRESS: { message: "A network address looks like 01:23:45:67:89:ab.", retry: false },
   KVM_POWER_UNSURE: { message: "The box can't see whether the PC is on.", retry: false },
+  KVM_AI_INVALID: { message: "The box did not accept this way to start a tool. Check the name and the folder, and keep to twelve at most.", retry: false },
+  KVM_AI_UNKNOWN: { message: "The box does not have this way to start a tool any more. Close this panel and open it again.", retry: false },
   KVM_CAPTURE_DEVICE_NOT_FOUND: { message: "The box can't find its capture card.", retry: true },
 };
 

@@ -26,6 +26,12 @@ export function privateVpsUrlFromQr(value: string): string | null {
   } catch { return null; }
 }
 
+/** The raw saved value, also when it is not a valid address any more. null = nothing saved. */
+export function storedPrivateVpsAddress(): string | null {
+  if (typeof window === "undefined") return null;
+  try { return window.localStorage.getItem(PRIVATE_VPS_STORAGE_KEY); } catch { return null; }
+}
+
 export function storedPrivateVpsUrl(): string | null {
   if (typeof window === "undefined") return null;
   return normalizePrivateVpsUrl(window.localStorage.getItem(PRIVATE_VPS_STORAGE_KEY));

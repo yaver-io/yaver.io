@@ -4,6 +4,8 @@
 // Asked once a minute. My own PCs never wait for this.
 import { useCallback, useEffect, useState } from "react";
 import { sharedFromReply, type Invitation, type SharedBox } from "@/lib/boxMore";
+import { storedPrivateVpsAddress } from "@/lib/privateVps";
+import { sharedAskWay } from "@/lib/sharedAsk";
 import { askAboutShared, asProblem } from "./boxWay";
 
 export function useSharedPcs(token: string | null) {
@@ -11,6 +13,8 @@ export function useSharedPcs(token: string | null) {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [problem, setProblem] = useState("");
+  // Set when nobody can be asked (a private server is saved in this browser).
+  const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -20,7 +24,12 @@ export function useSharedPcs(token: string | null) {
   }, [token]);
 
   useEffect(() => {
-    if (!token) { setBoxes([]); setInvitations([]); setLoaded(false); return; }
+    if (!token) { setBoxes([]); setInvitations([]); setLoaded(false); setNotice(""); return; }
+    // Decide once, before the first request: with a private server saved, the
+    // sign-in is never sent to this site, and nothing is asked every minute.
+    const way = sharedAskWay(storedPrivateVpsAddress());
+    if (way.kind === "none") { setBoxes([]); setInvitations([]); setNotice(way.sentence); setLoaded(true); return; }
+    setNotice("");
     let gone = false;
     const once = () => { void load().catch(() => {}).finally(() => { if (!gone) setLoaded(true); }); };
     once();
@@ -40,5 +49,5 @@ export function useSharedPcs(token: string | null) {
     }
   }, [token, load]);
 
-  return { boxes, invitations, loaded, problem, change };
+  return { boxes, invitations, loaded, problem, notice, change };
 }

@@ -10,6 +10,7 @@ import {
   hashSessionToken,
   sessionExpiresAtMs,
 } from "@/lib/session";
+import { DESKTOP_STATE_PARAM, desktopState } from "@/lib/desktopHandoff";
 
 const VALID_PROVIDERS = new Set<OAuthProvider>([
   "google",
@@ -229,6 +230,9 @@ async function handleCallback(
     if (state.openerOrigin) {
       totpUrl.searchParams.set("openerOrigin", state.openerOrigin);
     }
+    if (state.client === "desktop" && desktopState(state.desktopState)) {
+      totpUrl.searchParams.set(DESKTOP_STATE_PARAM, desktopState(state.desktopState));
+    }
     return NextResponse.redirect(totpUrl.toString(), 303);
   }
 
@@ -270,10 +274,14 @@ async function handleCallback(
     return NextResponse.redirect(mobileUrl.toString(), 303);
   }
 
-  // Desktop CLI client: redirect via bridge page (Safari blocks HTTPS→HTTP server redirects)
+  // Yaver on this computer: the bridge page posts the sign-in to the listener
+  // in a form body. The page's own address carries only the waiting program's
+  // one-time code; the sign-in reaches the page in this site's cookie, set
+  // below, never in an address.
   if (state.client === "desktop") {
     const bridgeUrl = new URL("/auth/desktop-callback", baseUrl);
-    bridgeUrl.searchParams.set("token", token);
+    const dstate = desktopState(state.desktopState);
+    if (dstate) bridgeUrl.searchParams.set(DESKTOP_STATE_PARAM, dstate);
     await logToConvex(provider, "redirect", "info", "Redirecting to desktop bridge page");
     const response = NextResponse.redirect(bridgeUrl.toString(), 303);
     response.cookies.set("yaver_auth_token", token, {
