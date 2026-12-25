@@ -20,6 +20,7 @@ import {
   type LabelSignals,
 } from "./deviceLabels";
 import { activeDeviceRows, isActiveDeviceRow } from "./deviceRemoval";
+import { DEVICE_NOT_FOUND, ownedRow } from "./ownership";
 import {
   deriveControlPlaneStatus,
   HEARTBEAT_STALE_MS,
@@ -868,8 +869,12 @@ export const ownerByHardwareIdForCaller = internalQuery({
       .withIndex("by_hardwareId", (q) => q.eq("hardwareId", args.hardwareId))
       .collect());
     if (devices.length === 0) return null;
-    const ownByCaller = devices.find((d) => String(d.userId) === args.callerUserId);
-    const picked = ownByCaller || devices[0];
+    // Only the caller's own row is ever returned. Falling back to "the first
+    // row" handed a stranger who knew a hardware id somebody else's device id
+    // and name; now a foreign row and no row are the same null.
+    const mine = devices.filter((d) => ownedRow(d, args.callerUserId) !== null);
+    const picked = mine[0];
+    if (!picked) return null;
     return {
       deviceId: picked.deviceId,
       ownerUserId: picked.userId,
@@ -877,7 +882,7 @@ export const ownerByHardwareIdForCaller = internalQuery({
       // Diagnostic: how many duplicate rows exist for this hardwareId.
       // Lets the dashboard surface a "we found N rows with the same
       // hardware fingerprint" warning so the user can clean them up.
-      duplicateCount: devices.length,
+      duplicateCount: mine.length,
     };
   },
 });
@@ -906,8 +911,7 @@ export const reportAgentVersion = mutation({
       .query("devices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     const trimmed = args.agentVersion.trim();
     if (!trimmed) return;
@@ -956,8 +960,7 @@ export const requestAgentUpdate = mutation({
       .query("devices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     const requested = (args.version ?? "latest").trim() || "latest";
     await ctx.db.patch(device._id, {
@@ -994,8 +997,7 @@ export const claimAgentUpdateRequest = mutation({
       .query("devices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     const requested = device.desiredAgentVersion;
     if (!requested) return { version: null };
@@ -1586,8 +1588,7 @@ export const setConnectionPreferences = mutation({
       .query("devices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     const userPrefs = args.preferences.map((pref) => ({
       ...pref,
@@ -1771,8 +1772,7 @@ export const flightEvents = query({
       .query("devices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     const rows = await ctx.db
       .query("deviceFlightEvents")
@@ -2034,8 +2034,7 @@ export const setRunnerDown = mutation({
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
 
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     await ctx.db.patch(device._id, { runnerDown: args.runnerDown });
   },
@@ -2100,8 +2099,8 @@ export const clearBootstrap = mutation({
       .query("devices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
-    if (!device) return { ok: false };
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    // Missing and somebody else's give the same answer (ownership.ts).
+    if (!device || !ownedRow(device, session.user._id)) return { ok: false };
     await ctx.db.patch(device._id, { needsAuth: false, lastHeartbeat: Date.now() });
     return { ok: true };
   },
@@ -2121,8 +2120,7 @@ export const markOffline = mutation({
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
 
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     await ctx.db.patch(device._id, {
       isOnline: false,
@@ -2153,8 +2151,7 @@ export const removeDevice = mutation({
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
 
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     // Account-forget is deliberately not cloud decommission. Refuse to leave
     // a Yaver-hosted billing resource alive behind an invisible tombstone;
@@ -2424,8 +2421,7 @@ export const setDeviceAlias = mutation({
       .query("devices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     const raw = (args.alias ?? "").trim().toLowerCase();
     if (raw === "") {
@@ -2482,8 +2478,7 @@ export const setDeviceSSHProfile = mutation({
       .query("devices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId.trim()))
       .unique();
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     const tmuxSession = (args.tmuxSession ?? "").trim() || "yaver";
     if (!SSH_PROFILE_SESSION.test(tmuxSession)) {
@@ -2534,8 +2529,7 @@ export const setDeviceVoiceHints = mutation({
       .query("devices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     const clean = (list: string[] | undefined): string[] =>
       (list ?? [])
@@ -2587,8 +2581,7 @@ export const setDeviceTags = mutation({
       .query("devices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
-    if (!device) throw new Error("Device not found");
-    if (device.userId !== session.user._id) throw new Error("Unauthorized");
+    if (!device || !ownedRow(device, session.user._id)) throw new Error(DEVICE_NOT_FOUND);
 
     const norm = (xs: string[] | undefined) =>
       (xs ?? []).map(normalizeTag).filter((t): t is string => !!t);

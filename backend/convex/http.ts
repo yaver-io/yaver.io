@@ -6,6 +6,7 @@ import type { SessionScope } from "./auth";
 import { sha256Hex, randomHex } from "./auth";
 import { managedDeviceIdFor } from "./cloudMachines";
 import { usableIceServers } from "./boxPolicy";
+import { inheritedScope, mayApproveDeviceCode, mayCompleteOwnMachine, mayMintRepoToken, type NarrowScope } from "./ownership";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "jose";
 import { isOwnerEmail, isOwner } from "./ownerAllowlist";
 import { decryptStoredOidcSecret } from "./admin";
@@ -877,6 +878,9 @@ async function createSessionToken(
   ctx: { runMutation: (m: any, args: any) => Promise<any> },
   userId: any,
   deviceId?: string,
+  // The scope of the token that asked for this one (ownership.ts,
+  // inheritedScope). Omitted = a full sign-in.
+  scope?: NarrowScope,
 ) {
   const tokenBytes = new Uint8Array(32);
   crypto.getRandomValues(tokenBytes);
@@ -885,7 +889,7 @@ async function createSessionToken(
     .join("");
   const tokenHash = await sha256Hex(token);
   const expiresAt = Date.now() + 365 * 24 * 60 * 60 * 1000;
-  await ctx.runMutation(internal.auth.createSession, { tokenHash, userId, deviceId, expiresAt });
+  await ctx.runMutation(internal.auth.createSession, { tokenHash, userId, deviceId, expiresAt, ...(scope ? { scope } : {}) });
   return token;
 }
 
@@ -1561,7 +1565,7 @@ http.route({
     }
 
     const newPasswordHash = await hashPassword(newPassword);
-    await ctx.runMutation(api.auth.changePassword, {
+    await ctx.runMutation(internal.auth.changePassword, {
       tokenHash,
       newPasswordHash,
     });
@@ -1601,7 +1605,7 @@ http.route({
     // instead of on prior knowledge; see auth.ts::setOwnPassword.
     const passwordHash = await hashPassword(password);
     try {
-      const out = await ctx.runMutation(api.auth.setOwnPassword, {
+      const out = await ctx.runMutation(internal.auth.setOwnPassword, {
         tokenHash,
         passwordHash,
         totp: typeof body?.totp === "string" ? body.totp : undefined,
@@ -2238,7 +2242,10 @@ http.route({
       userId: session.userDocId,
       deviceId: body.deviceId,
     });
-    const dedicatedToken = await createSessionToken(ctx, session.userDocId, body.deviceId);
+    // The device's own token never gets more than the token that registered
+    // it: before this, a box, TV or watch token could call this route and
+    // come out with a full sign-in for the whole account.
+    const dedicatedToken = await createSessionToken(ctx, session.userDocId, body.deviceId, inheritedScope(session.scope));
 
     return jsonResponse({ deviceId, token: dedicatedToken });
   }),
@@ -4737,6 +4744,13 @@ http.route({
       return errorResponse("GitHub App token broker is not configured", 503);
     }
     const tokenHash = await sha256Hex(authHeader.slice(7));
+    // Nothing in the backend ties a user to a repository, and the repository
+    // name comes from the caller. Without this gate any signed-in user could
+    // name another customer's repository and receive a write token for it
+    // (ownership.ts, mayMintRepoToken).
+    const caller = await authenticateRequest(ctx, request);
+    if (!caller) return errorResponse("Unauthorized", 401);
+    if (!mayMintRepoToken(caller)) return errorResponse("GitHub App token broker is not available for this account", 403);
     const body = await request.json().catch(() => ({}));
     const denied = promptFreeMetadataBodyDeniedReason(body);
     if (denied) return errorResponse(denied, 400);
@@ -4782,7 +4796,8 @@ http.route({
         permissions: token.permissions ?? null,
       });
     } catch (e: any) {
-      return errorResponse(e.message || "Failed to mint GitHub App token", 400);
+      // GitHub's own text says whether the app is installed on a private repository.
+      return errorResponse("Failed to mint GitHub App token", 400);
     }
   }),
 });
@@ -6188,6 +6203,8 @@ http.route({
   handler: httpAction(async (ctx, request) => {
     const user = await authenticateRequest(ctx, request);
     if (!user) return errorResponse("Unauthorized", 401);
+    // Approving signs the waiting device in as the approver (ownership.ts).
+    if (!mayApproveDeviceCode(user.scope)) return errorResponse(scopedSessionDeniedMessage(user.scope), 403);
 
     const authHeader = request.headers.get("Authorization")!;
     const token = authHeader.slice(7);
@@ -6202,7 +6219,11 @@ http.route({
     if (!approveNonce) {
       return errorResponse("approveNonce required", 400);
     }
-    const email = typeof body?.email === "string" ? body.email : undefined;
+    // The waiting screen asks "Approve sign-in from <address>?". That address
+    // is the approver's own, from the session. It used to come from the
+    // request body, so a stranger on the same network could show the owner's
+    // address and have the owner approve a sign-in into the stranger's account.
+    const email = user.email || undefined;
     try {
       const result = await ctx.runMutation(internal.deviceCode.lanApproveDeviceCode, {
         approveNonce,
@@ -6306,6 +6327,10 @@ http.route({
     if (!user) {
       return errorResponse("Unauthorized", 401);
     }
+    // Approving signs the waiting device in as the approver, with a full
+    // sign-in. A box, TV or watch token must not be able to approve a code it
+    // made itself and come out with more than it was given (ownership.ts).
+    if (!mayApproveDeviceCode(user.scope)) return errorResponse(scopedSessionDeniedMessage(user.scope), 403);
 
     const body = await request.json();
     const { userCode } = body;
@@ -7964,7 +7989,10 @@ http.route({
     }
     // Ownership check: the row must belong to the caller.
     const machine = await ctx.runQuery(internal.cloudMachines.get, { machineId: body.machineId as any }).catch(() => null);
-    if (!machine || String(machine.userId) !== String(session.userDocId)) {
+    // Own row, brought by the caller, and not filled in yet (ownership.ts).
+    // A Yaver-managed row is later deleted with Yaver's provider key, so a
+    // client-chosen server id there could point that key at a stranger's server.
+    if (!mayApproveDeviceCode(session.scope) || !mayCompleteOwnMachine(machine, session.userDocId)) {
       return errorResponse("Not found", 404);
     }
     await ctx.runMutation(internal.cloudMachines.setProvisioned, {
@@ -8498,7 +8526,9 @@ http.route({
     const userDocId = await ctx.runQuery(api.auth.getUserDocId, { tokenHash });
     if (!userDocId) return errorResponse("User not found", 404);
 
-    const machines = await ctx.runQuery(internal.cloudMachines.listForUser, { userId: userDocId });
+    const rows = await ctx.runQuery(internal.cloudMachines.listForUser, { userId: userDocId });
+    // The stored hash of a machine's own token is a credential check value; no client needs it.
+    const machines = (rows as any[]).map(({ machineTokenHash: _hash, ...rest }) => rest);
     return jsonResponse({ machines });
   }),
 });
@@ -10080,6 +10110,10 @@ async function requireAdminRequest(
   const user = await authenticateRequest(ctx, request);
   if (!user) {
     return { ok: false, response: errorResponse("Unauthorized", 401) };
+  }
+  // A box, TV or watch token of an admin is not an admin.
+  if (!mayApproveDeviceCode(user.scope)) {
+    return { ok: false, response: errorResponse(scopedSessionDeniedMessage(user.scope), 403) };
   }
 
   // Three-source gate, evaluated in order:

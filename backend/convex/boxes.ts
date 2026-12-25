@@ -8,7 +8,7 @@ import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { validateSessionInternal } from "./auth";
 import { isActiveDeviceRow } from "./deviceRemoval";
-import { addUse, bytesLeft, cleanEmail, GB, includedUntil, INCLUDED_GB_PER_MONTH, MAX_PEOPLE, monthOf, TICKET_MS, type BoxUse } from "./boxPolicy";
+import { addUse, bytesLeft, cleanEmail, GB, guestMayOpen, includedUntil, INCLUDED_GB_PER_MONTH, MAX_PEOPLE, mayAcceptShare, mayEndShare, monthOf, ownsBox, ticketOpens, TICKET_MS, type BoxUse } from "./boxPolicy";
 
 type Fail = { ok: false; code: string };
 const fail = (code: string): Fail => ({ ok: false, code });
@@ -32,7 +32,7 @@ export const share = internalMutation({
     const me = await who(ctx, args.tokenHash);
     if (!me?.full) return fail("SIGNED_OUT");
     const box = await activeBox(ctx, args.deviceId);
-    if (!box || box.userId !== me.id) return fail("NOT_YOUR_BOX");
+    if (!box || !ownsBox(box, me.id)) return fail("NOT_YOUR_BOX");
     const email = cleanEmail(args.email);
     if (!email) return fail("BAD_EMAIL");
     if (email === me.email) return fail("YOURSELF");
@@ -52,7 +52,7 @@ export const people = internalQuery({
     const me = await who(ctx, args.tokenHash);
     if (!me) return fail("SIGNED_OUT");
     const box = await activeBox(ctx, args.deviceId);
-    if (!box || box.userId !== me.id) return fail("NOT_YOUR_BOX");
+    if (!box || !ownsBox(box, me.id)) return fail("NOT_YOUR_BOX");
     const rows = (await sharesOf(ctx, args.deviceId)).filter((r) => r.ownerUserId === me.id);
     return { ok: true as const, people: rows.map((r) => ({ id: r._id, email: r.email, joined: r.status === "active" })) };
   },
@@ -70,9 +70,8 @@ export const unshare = internalMutation({
     if (!me?.full) return fail("SIGNED_OUT");
     const id = ctx.db.normalizeId("boxShares", args.id);
     const row = id ? await ctx.db.get(id) : null;
-    if (!row) return { ok: true as const };
-    const invited = row.status === "invited" && me.proven && row.email === me.email;
-    if (row.ownerUserId !== me.id && row.guestUserId !== me.id && !invited) return fail("NOT_YOUR_BOX");
+    // One answer for "no such share" and "not yours": guessing an id tells nothing.
+    if (!row || !mayEndShare(row, me)) return { ok: true as const };
     await dropTickets(ctx, row._id);
     await ctx.db.delete(row._id);
     return { ok: true as const };
@@ -92,7 +91,7 @@ export const forMe = internalQuery({
     const show = async (row: (typeof joined)[number]) => {
       const box = await activeBox(ctx, row.deviceId);
       const owner = await ctx.db.get(row.ownerUserId);
-      if (!box || !owner || box.userId !== row.ownerUserId) return null;
+      if (!box || !owner || !ownsBox(box, row.ownerUserId)) return null;
       return { id: row._id, name: box.alias || box.name, owner: owner.fullName || owner.email, box };
     };
     const list = <T>(all: (T | null)[]) => all.filter((x): x is T => x !== null);
@@ -115,7 +114,7 @@ export const accept = internalMutation({
     if (!me?.full) return fail("SIGNED_OUT");
     const id = ctx.db.normalizeId("boxShares", args.id);
     const row = id ? await ctx.db.get(id) : null;
-    if (!row || !me.proven || row.email !== me.email || row.status !== "invited") return fail("NO_INVITATION");
+    if (!row || !mayAcceptShare(row, me)) return fail("NO_INVITATION");
     await ctx.db.patch(row._id, { status: "active", guestUserId: me.id, updatedAt: Date.now() });
     return { ok: true as const };
   },
@@ -128,7 +127,7 @@ export const newTicket = internalMutation({
     if (!me?.full) return fail("SIGNED_OUT");
     const box = await activeBox(ctx, args.deviceId);
     const row = (await sharesOf(ctx, args.deviceId)).find((r) => r.guestUserId === me.id && r.status === "active");
-    if (!box || !row || box.userId !== row.ownerUserId) return fail("NO_ACCESS");
+    if (!box || !row || !guestMayOpen(box, row, me.id)) return fail("NO_ACCESS");
     const now = Date.now();
     const old = await ctx.db.query("boxTickets").withIndex("by_share", (q) => q.eq("shareId", row._id)).collect();
     for (const t of old) if (t.expiresAt < now) await ctx.db.delete(t._id);
@@ -141,10 +140,10 @@ export const newTicket = internalMutation({
 
 async function openTicket(ctx: QueryCtx, hash: string, deviceId: string) {
   const ticket = await ctx.db.query("boxTickets").withIndex("by_hash", (q) => q.eq("hash", hash)).first();
-  if (!ticket || ticket.deviceId !== deviceId || ticket.expiresAt < Date.now()) return null;
+  if (!ticket) return null;
   const row = await ctx.db.get(ticket.shareId);
   const box = await activeBox(ctx, deviceId);
-  if (!row || row.status !== "active" || !box || box.userId !== row.ownerUserId) return null;
+  if (!row || !box || !ticketOpens({ ticket, deviceId, share: row, box, now: Date.now() })) return null;
   return { ownerUserId: row.ownerUserId, guestUserId: row.guestUserId };
 }
 
@@ -155,7 +154,7 @@ export const checkTicket = internalQuery({
     const me = await who(ctx, args.tokenHash);
     if (!me) return fail("SIGNED_OUT");
     const open = await openTicket(ctx, args.ticketHash, args.deviceId);
-    return open && open.ownerUserId === me.id ? { ok: true as const } : fail("NO_ACCESS");
+    return open && String(open.ownerUserId) === String(me.id) ? { ok: true as const } : fail("NO_ACCESS");
   },
 });
 
@@ -181,7 +180,7 @@ export const allowance = internalQuery({
     const me = await who(ctx, args.tokenHash);
     if (!me) return fail("SIGNED_OUT");
     const box = await activeBox(ctx, args.deviceId);
-    if (!box || box.userId !== me.id) return fail("NOT_YOUR_BOX");
+    if (!box || !ownsBox(box, me.id)) return fail("NOT_YOUR_BOX");
     const now = Date.now();
     const use = asUse((await useRow(ctx, box)).row, now);
     return { ok: true as const, left: bytesLeft(use, now), leftGb: Math.floor(bytesLeft(use, now) / GB * 10) / 10,
@@ -195,7 +194,7 @@ export const recordUse = internalMutation({
     const me = await who(ctx, args.tokenHash);
     if (!me) return fail("SIGNED_OUT");
     const box = await activeBox(ctx, args.deviceId);
-    if (!box || box.userId !== me.id) return fail("NOT_YOUR_BOX");
+    if (!box || !ownsBox(box, me.id)) return fail("NOT_YOUR_BOX");
     const now = Date.now();
     const { key, row } = await useRow(ctx, box);
     const next = addUse(asUse(row, now), args.bytes, now);

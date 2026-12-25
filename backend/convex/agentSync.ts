@@ -98,7 +98,8 @@ export const upsertServices = mutation({
       .query("userServices")
       .withIndex("by_device", (q) => q.eq("deviceId", deviceId))
       .collect();
-    for (const r of existing) await ctx.db.delete(r._id);
+    // Only the caller's own rows: a device id in the request proves nothing.
+    for (const r of existing) if (String(r.userId) === String(userId)) await ctx.db.delete(r._id);
     for (const s of services) {
       await ctx.db.insert("userServices", { ...s, userId, deviceId, updatedAt: Date.now() });
     }

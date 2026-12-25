@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import { deleteInfraGrantArtifactsForUser } from "./access";
 import { deleteBoxSharesForUser } from "./boxes";
 import { isOwner } from "./ownerAllowlist";
+import { mayJoinByEmail, providerProvesEmail } from "./ownership";
 import {
   welcomeHtml,
   providerLinkedHtml,
@@ -689,15 +690,20 @@ export async function validateSdkTokenRowInternal(
 // excluded for the same reason (user types the email, no
 // challenge). Both graduate to verified once they click the
 // verify-email link, which flips users.emailVerified=true.
+// The table lives in ownership.ts (providerProvesEmail) with its test. Only
+// Google and Apple count: the sign-in code refuses an unproven address from
+// them. Microsoft, GitHub, GitLab and custom OIDC report an address nobody
+// checked, so they neither join an existing account by address nor make an
+// address count as proven (box invitations go to proven addresses only).
 const PROVIDER_VERIFIES_EMAIL: Record<OAuthProvider, boolean> = {
-  google: true,
-  microsoft: true,
-  apple: true,
-  github: true,
-  gitlab: true,
-  email: false,
-  passkey: false,
-  oidc: true,
+  google: providerProvesEmail("google"),
+  microsoft: providerProvesEmail("microsoft"),
+  apple: providerProvesEmail("apple"),
+  github: providerProvesEmail("github"),
+  gitlab: providerProvesEmail("gitlab"),
+  email: providerProvesEmail("email"),
+  passkey: providerProvesEmail("passkey"),
+  oidc: providerProvesEmail("oidc"),
 };
 
 /**
@@ -735,13 +741,9 @@ async function findExistingUserForAutoLink(
     .collect();
   if (candidates.length !== 1) return null;
 
-  const candidate = candidates[0];
-  const candidateProviderVerifies = PROVIDER_VERIFIES_EMAIL[candidate.provider as OAuthProvider];
-  const candidateExplicitlyVerified = candidate.emailVerified === true;
-  if (!candidateProviderVerifies && !candidateExplicitlyVerified) {
-    return null;
-  }
-  return candidate;
+  // One pure rule (ownership.ts): both sides proven, exactly one account.
+  if (!mayJoinByEmail({ newProvider, email: normalized, candidates })) return null;
+  return candidates[0];
 }
 
 /**
@@ -1282,6 +1284,14 @@ export const createSession = internalMutation({
     userId: v.id("users"),
     deviceId: v.optional(v.string()),
     expiresAt: v.number(),
+    // Set when the session is minted FOR a narrow token, so it stays narrow.
+    scope: v.optional(v.union(
+      v.literal("machine"),
+      v.literal("tv"),
+      v.literal("watch"),
+      v.literal("vision"),
+      v.literal("spatial"),
+    )),
   },
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -1332,6 +1342,7 @@ export const createSession = internalMutation({
       deviceId: args.deviceId,
       expiresAt: args.expiresAt,
       createdAt: now,
+      ...(args.scope ? { scope: args.scope } : {}),
     });
   },
 });
@@ -2690,7 +2701,9 @@ export const getUserByEmail = internalQuery({
 /**
  * Change password for an authenticated email user.
  */
-export const changePassword = mutation({
+// internal: the check of the CURRENT password lives in the HTTP route. As a
+// public function, a token hash alone was enough to set a new password.
+export const changePassword = internalMutation({
   args: {
     tokenHash: v.string(),
     newPasswordHash: v.string(),
@@ -2713,7 +2726,9 @@ export const changePassword = mutation({
  * account. Used for OAuth-primary users who want a test-friendly password login
  * on the SAME email/account, not a duplicate user row.
  */
-export const setOwnPassword = mutation({
+// internal for the same reason as changePassword: the length and allowlist
+// checks live in the HTTP route.
+export const setOwnPassword = internalMutation({
   args: {
     tokenHash: v.string(),
     passwordHash: v.string(),

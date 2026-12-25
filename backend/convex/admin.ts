@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
+import { oidcSignInTarget, providerProvesEmail } from "./ownership";
 
 /**
  * Admin utilities. The cleanup helpers below are callable from
@@ -1383,28 +1384,21 @@ export const upsertOidcUser = internalMutation({
       : null;
     let userDocId;
     const now = Date.now();
+    // ownership.ts, oidcSignInTarget: an OIDC sign-in opens only the account
+    // already tied to this exact (issuer, subject). The address the server
+    // reports is whatever its admin set, so it never takes over an account
+    // made another way, never replaces the stored address, and is not
+    // counted as proven.
+    const target = oidcSignInTarget({ sameIdentityExists: !!byProvider, emailHasAccount: !!byEmail });
+    if (target === "refuse") {
+      throw new Error("OIDC_EMAIL_IN_USE: an account with this address already exists; sign in to it the usual way");
+    }
     if (byProvider) {
       await ctx.db.patch(byProvider._id, {
-        email: args.email || byProvider.email,
         fullName: args.name || byProvider.fullName,
         avatarUrl: args.avatarUrl ?? byProvider.avatarUrl,
-        emailVerified: true,
-        emailVerifiedAt: byProvider.emailVerifiedAt ?? now,
       });
       userDocId = byProvider._id;
-    } else if (byEmail && !byEmail.passwordHash) {
-      // Email match but no provider link yet — adopt the row as an
-      // OIDC user. Skip if the user has a password (don't silently
-      // hand their account to an OIDC IdP without explicit linking).
-      await ctx.db.patch(byEmail._id, {
-        provider: "oidc",
-        providerId,
-        fullName: args.name || byEmail.fullName,
-        avatarUrl: args.avatarUrl ?? byEmail.avatarUrl,
-        emailVerified: true,
-        emailVerifiedAt: byEmail.emailVerifiedAt ?? now,
-      });
-      userDocId = byEmail._id;
     } else {
       userDocId = await ctx.db.insert("users", {
         userId: `oidc_${args.sub}`,
@@ -1413,8 +1407,7 @@ export const upsertOidcUser = internalMutation({
         provider: "oidc",
         providerId,
         avatarUrl: args.avatarUrl,
-        emailVerified: true,
-        emailVerifiedAt: now,
+        emailVerified: providerProvesEmail("oidc"),
         createdAt: now,
       });
     }

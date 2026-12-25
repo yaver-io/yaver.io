@@ -191,7 +191,21 @@ type exposeRoute struct {
 	deviceID  string
 	port      int
 	createdAt time.Time
+	// auto marks the name the relay gives every device by itself:
+	// <deviceId>.<exposeDomain> -> the agent's own API. That name gets the same
+	// proof as /d/{deviceId}/ (see tryExposeProxy). Names an owner registers
+	// for an app of their own stay public on purpose.
+	auto bool
 }
+
+// How long the backend's "yes" is trusted before it is asked again. A removed
+// box, a removed share and a rotated password stop working within this time.
+// The owner's value was 5 minutes; 60 s costs one backend call a minute per
+// active device and closes most of that window.
+const (
+	ownerAccessCacheTTL = 60 * time.Second
+	guestAccessCacheTTL = 30 * time.Second
+)
 
 type agentTunnel struct {
 	deviceID string
@@ -548,7 +562,7 @@ func (s *RelayServer) validatePassword(pw string) bool {
 	ok := s.validatePasswordViaConvex(pw)
 	if ok {
 		s.validatedPwMu.Lock()
-		s.validatedPw[pw] = time.Now().Add(5 * time.Minute)
+		s.validatedPw[pw] = time.Now().Add(ownerAccessCacheTTL)
 		s.validatedPwMu.Unlock()
 	}
 	return ok
@@ -695,9 +709,9 @@ func (s *RelayServer) validateRelayAccessWithReason(pw, action, deviceID, token 
 
 	userID, ok, isPaid, plan, reason, err := s.validateAndResolveViaConvexE(pw, action, deviceID, token)
 	if ok {
-		expiry := time.Now().Add(5 * time.Minute)
+		expiry := time.Now().Add(ownerAccessCacheTTL)
 		if ticket {
-			expiry = time.Now().Add(30 * time.Second) // access taken back must end soon
+			expiry = time.Now().Add(guestAccessCacheTTL) // access taken back must end soon
 		}
 		s.validatedPwMu.Lock()
 		s.validatedPw[cacheKey] = expiry
@@ -999,7 +1013,7 @@ func (s *RelayServer) resolveUserIDFromPassword(pw string) string {
 	}
 	s.pwUserIDMu.Lock()
 	s.pwUserIDs[pw] = uid
-	s.pwUserIDExp[pw] = time.Now().Add(5 * time.Minute)
+	s.pwUserIDExp[pw] = time.Now().Add(ownerAccessCacheTTL)
 	s.pwUserIDMu.Unlock()
 	return uid
 }
@@ -1330,6 +1344,7 @@ func (s *RelayServer) handleAgentConnection(ctx context.Context, conn quic.Conne
 		s.exposeRoutes[autoSub] = &exposeRoute{
 			deviceID: reg.DeviceID,
 			port:     18080,
+			auto:     true,
 		}
 		s.exposeMu.Unlock()
 		log.Printf("[RELAY] auto-registered https://%s.%s for device %s",
@@ -2731,6 +2746,18 @@ func (s *RelayServer) tryExposeProxy(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 
+	// The device's own name leads to the whole agent API. It used to be
+	// carried with NO relay check at all: anyone who knew a device id reached
+	// that box's sign-in wall, a guest's ticket was no longer held to the box
+	// screens, and a removed box or share was never asked about. Send it
+	// through the very same door as /d/{deviceId}/ instead, so one set of
+	// checks (signature, password, ticket path list, owner of the tunnel)
+	// covers both ways in.
+	if route.auto {
+		s.handleProxy(w, asDeviceProxyRequest(r, route.deviceID))
+		return true
+	}
+
 	// Find tunnel
 	s.mu.RLock()
 	tunnel, tunnelOK := s.tunnels[route.deviceID]
@@ -2747,6 +2774,19 @@ func (s *RelayServer) tryExposeProxy(w http.ResponseWriter, r *http.Request) boo
 	// Proxy the request through QUIC tunnel with TargetPort set
 	s.proxyExposeRequest(w, r, tunnel, route)
 	return true
+}
+
+// asDeviceProxyRequest turns a request for <deviceId>.<exposeDomain>/path into
+// the equal request for /d/<deviceId>/path, so handleProxy authorizes it.
+func asDeviceProxyRequest(r *http.Request, deviceID string) *http.Request {
+	out := r.Clone(r.Context())
+	p := r.URL.Path
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	out.URL.Path = "/d/" + deviceID + p
+	out.URL.RawPath = ""
+	return out
 }
 
 func (s *RelayServer) proxyExposeRequest(w http.ResponseWriter, r *http.Request, tunnel *agentTunnel, route *exposeRoute) {

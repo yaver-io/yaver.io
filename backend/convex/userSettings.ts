@@ -2,6 +2,7 @@ import { mutation, query, internalMutation, internalQuery } from "./_generated/s
 import { v } from "convex/values";
 import { validateSessionInternal, randomHex } from "./auth";
 import { isOwner } from "./ownerAllowlist";
+import { relayPasswordVerdict } from "./ownership";
 import { sanitizeRuntimeGitRemote } from "./runtimeGitRemote";
 import { subscriptionHasServiceAccess } from "./billingWebhook";
 
@@ -1860,55 +1861,41 @@ export const validateRelayPassword = internalQuery({
     const action = (args.action || "").trim().toLowerCase();
     const deviceId = (args.deviceId || "").trim();
 
-    if (action === "register") {
-      if (!args.tokenHash) return { ok: false, reason: "dead_token" } as const;
+    // Gather the facts, then let ONE pure rule decide (ownership.ts,
+    // relayPasswordVerdict). A device that is unknown, somebody else's, or
+    // removed from the account all read "device_mismatch" on the proxy lane,
+    // so a removed box stops being reachable at the next check and a guessed
+    // id tells nothing.
+    let sessionUserId: string | null = null;
+    if (action === "register" && args.tokenHash) {
       const session = await validateSessionInternal(ctx, args.tokenHash);
-      if (!session || session.user._id !== match.userId) {
-        return { ok: false, reason: "dead_token" } as const;
-      }
-      if (deviceId) {
-        const device = await ctx.db
+      sessionUserId = session ? String(session.user._id) : null;
+    }
+    const device = deviceId && (action === "register" || action === "proxy")
+      ? await ctx.db
           .query("devices")
           .withIndex("by_deviceId", (q) => q.eq("deviceId", deviceId))
-          .first();
-        if (device && device.userId !== match.userId) {
-          return { ok: false, reason: "device_mismatch" } as const;
-        }
-        // Phone mesh nodes have no devices row, so bind them to their meshNodes
-        // owner instead — otherwise anyone could register (and intercept the
-        // DERP frame stream for) another user's phone deviceId.
-        if (!device) {
-          const node = await ctx.db
-            .query("meshNodes")
-            .withIndex("by_device", (q) => q.eq("deviceId", deviceId))
-            .first();
-          if (node && node.userId !== match.userId) {
-            return { ok: false, reason: "device_mismatch" } as const;
-          }
-        }
-      }
-      return {
-        ok: true as const,
-        userId: match.userId,
-        ...(await relayEntitlementForUser(ctx, match.userId)),
-      };
-    }
+          .first()
+      : null;
+    // Phone mesh nodes have no devices row, so bind them to their meshNodes
+    // owner instead — otherwise anyone could register (and intercept the
+    // DERP frame stream for) another user's phone deviceId.
+    const meshNode = deviceId && action === "register" && !device
+      ? await ctx.db
+          .query("meshNodes")
+          .withIndex("by_device", (q) => q.eq("deviceId", deviceId))
+          .first()
+      : null;
 
-    if (action === "proxy") {
-      if (!deviceId) return { ok: false, reason: "device_mismatch" } as const;
-      const device = await ctx.db
-        .query("devices")
-        .withIndex("by_deviceId", (q) => q.eq("deviceId", deviceId))
-        .first();
-      if (!device || device.userId !== match.userId) {
-        return { ok: false, reason: "device_mismatch" } as const;
-      }
-      return {
-        ok: true as const,
-        userId: match.userId,
-        ...(await relayEntitlementForUser(ctx, match.userId)),
-      };
-    }
+    const verdict = relayPasswordVerdict({
+      action,
+      passwordOwnerId: String(match.userId),
+      sessionUserId,
+      deviceId,
+      device,
+      meshNode,
+    });
+    if (!verdict.ok) return { ok: false, reason: verdict.reason } as const;
 
     return {
       ok: true as const,
