@@ -23,7 +23,8 @@ struct BoxProblem: Equatable {
         "KVM_TAKEN_OVER": ("Another device controls this PC now.", false),
         "KVM_LOCAL_ARM_REQUIRED": ("Press the button on the USB stick to allow control for 60 seconds, or hold it for 3 seconds to always allow this box.", true),
         "KVM_OFF": ("Remote control is switched off. Press the button on the USB stick to switch it on.", true),
-        "KVM_LOCKED": ("The box is locked. Hold the button on its side for 2 seconds to unlock it.", true),
+        // Only the button on the box unlocks it (desktop/agent/box_lock.go), so no screen offers an unlock.
+        "KVM_LOCKED": ("The box is locked with its button. Nobody can see or control the PC until it is unlocked at the box.", true),
         "KVM_USB_NOT_READY": ("Waiting for the PC to see the USB stick. Is the PC starting?", true),
         "KVM_LEASE_REQUIRED": ("Reconnecting to the PC…", true),
         "KVM_NOT_PAIRED": ("This box has no USB stick yet. You can still watch the screen.", false),
@@ -32,7 +33,7 @@ struct BoxProblem: Equatable {
         "KVM_KEY_UNSUPPORTED": ("The USB stick's software is too old for this key. Update it.", false),
         "KVM_ACTION_UNSUPPORTED": ("The USB stick's software is too old for this. Update it.", false),
         "KVM_KEYS_ONLY": ("The PC is in its BIOS, which only listens to keys. Use the arrows and Enter.", false),
-        "KVM_POWER_DID_NOT_WAKE": ("The PC did not wake up. Add the power cable or its network address under Power in the box settings.", false),
+        "KVM_POWER_DID_NOT_WAKE": ("The PC did not wake up. Add the power cable or its network address under \"Turning the PC on\" in the box settings.", false),
         "KVM_TEXT_LAYOUT_UNSUPPORTED": ("The USB stick can't type one of these characters.", false),
         "KVM_CAPTURE_NO_FRAME": ("No picture. Check the HDMI cable and that the PC is on.", true),
         "KVM_CAPTURE_START_FAILED": ("The capture card didn't start. Unplug it and plug it in again.", true),
@@ -41,7 +42,7 @@ struct BoxProblem: Equatable {
         "KVM_POWER_ALREADY_ON": ("The PC is already on.", false),
         "KVM_POWER_ALREADY_OFF": ("The PC is already off or asleep.", false),
         "KVM_POWER_BUSY": ("The box is still busy with the last power action.", false),
-        "KVM_POWER_NO_WAY_ON": ("The box cannot turn this PC on yet. Set it up under Power in the box settings.", false),
+        "KVM_POWER_NO_WAY_ON": ("The box cannot turn this PC on yet. Set it up under \"Turning the PC on\" in the box settings.", false),
         "KVM_POWER_NO_CABLE": ("This needs the power cable.", false),
         "KVM_POWER_STICK_NEEDED": ("The USB stick doesn't answer, so the box can't tell if the PC is on.", false),
         "KVM_POWER_STILL_ON": ("The PC did not turn off. It may be asking about open programs. Look at its screen.", false),
@@ -50,6 +51,13 @@ struct BoxProblem: Equatable {
         "KVM_POWER_BAD_ADDRESS": ("A network address looks like 01:23:45:67:89:ab.", false),
         "KVM_POWER_UNSURE": ("The box can't see whether the PC is on.", false),
         "KVM_CAPTURE_DEVICE_NOT_FOUND": ("The box can't find its capture card.", true),
+        // What the box types and reads by itself (list of programs, ready-made actions).
+        "KVM_RUN_BUSY": ("The box is still typing something else on the PC. Wait until it is done.", false),
+        "KVM_RUN_STOPPED": ("The box stopped before it finished. Look at the PC's screen before you try again.", false),
+        "KVM_READ_EMPTY": ("The list is not on the picture. Is the PC signed in? Look at its screen.", false),
+        "KVM_READ_FAILED": ("The box could not read the picture. Try again.", false),
+        "KVM_READ_UNAVAILABLE": ("This box cannot read text from the picture yet. Update the box, or read the list on the PC's screen.", false),
+        "KVM_RECIPE_UNKNOWN": ("This box's software is too old for this. Update the box.", false),
         // Not in the phone's list: the stick has no power while the PC is off.
         "KVM_UNREACHABLE": ("The USB stick doesn't answer. Is the PC on?", true),
     ]

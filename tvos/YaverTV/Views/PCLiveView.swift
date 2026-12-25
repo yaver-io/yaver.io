@@ -253,8 +253,15 @@ struct PCLiveView: View {
                 Button("Turn off") {
                     ask("Turn the PC off?", "Open work on the PC may be lost.", yes: "Turn off") { power("off") }
                 }
-                Button("Turn on") { power("on") }
-                    .disabled(pc.power?.canOn == false)
+                Button("Turn on") {
+                    ask("Turn the PC on?", "The box presses the PC's power button.", yes: "Turn on") { power("on") }
+                }
+                .disabled(pc.power?.canOn == false)
+                if pc.power?.canForce == true {
+                    Button("Force off") {
+                        ask("Force the PC off?", PCPowerPanel.forceText, yes: "Force off") { power("force_off") }
+                    }
+                }
             }
             .buttonStyle(PCButtonStyle())
 
@@ -317,6 +324,134 @@ struct PCLiveView: View {
             ask(recipe.label, "The box will type this on the PC:\n\(typed)", yes: "Run") { pc.run(recipe) }
         } else {
             pc.run(recipe)
+        }
+    }
+}
+
+// MARK: - Power on the home screen
+
+/// Is the PC on, and turn it on, off or restart it. Every action waits for a
+/// yes. Same routes and answers as the phone (GET/POST /kvm/power,
+/// mobile/app/pc-rescue.tsx); a box that cannot see the PC asks once more
+/// before it turns it on.
+struct PCPowerPanel: View {
+    @EnvironmentObject var store: YaverStore
+    @State private var power: BoxPower?
+    @State private var problem: String?
+    @State private var busy = false
+    @State private var question: Question?
+
+    static let forceText = "The box holds the power button for 6 seconds. Open work on the PC is lost."
+
+    private struct Question: Identifiable {
+        let id = UUID()
+        let title: String
+        let text: String
+        let yes: String
+        let action: () -> Void
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(title)
+                .font(.system(size: 26, weight: .bold))
+                .accessibilityIdentifier("pc.power.state")
+            HStack(spacing: 14) {
+                Button("Turn on") {
+                    ask("Turn the PC on?", "The box presses the PC's power button.", yes: "Turn on") { set("on") }
+                }
+                .disabled(busy || power?.canOn == false)
+                Button("Restart") {
+                    ask("Restart the PC?", "Open work on the PC may be lost.", yes: "Restart") { set("restart") }
+                }
+                .disabled(busy || power?.canRestart == false)
+                Button("Turn off") {
+                    ask("Turn the PC off?", "Open work on the PC may be lost.", yes: "Turn off") { set("off") }
+                }
+                .disabled(busy)
+                if power?.canForce == true {
+                    Button("Force off") {
+                        ask("Force the PC off?", Self.forceText, yes: "Force off") { set("force_off") }
+                    }
+                    .disabled(busy)
+                }
+            }
+            .buttonStyle(PCButtonStyle())
+            .font(.system(size: 22, weight: .semibold))
+            if let problem {
+                Text(problem)
+                    .font(.system(size: 19))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 900, alignment: .leading)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .focusSection()
+        // Every 5 seconds while this screen shows; each request has the
+        // client's 30-second limit.
+        .task(id: store.selectedBox?.id) {
+            power = nil
+            problem = nil
+            while !Task.isCancelled {
+                await load()
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
+        .alert(item: $question) { q in
+            Alert(title: Text(q.title), message: Text(q.text),
+                  primaryButton: .default(Text(q.yes), action: q.action),
+                  secondaryButton: .cancel())
+        }
+    }
+
+    private var title: String {
+        if power?.doing == "restart" { return "The PC is restarting" }
+        switch power?.pc {
+        case "on": return "The PC is on"
+        case "off": return "The PC is off or asleep"
+        default: return power == nil ? "Power" : "The box can't see whether the PC is on"
+        }
+    }
+
+    private func ask(_ title: String, _ text: String, yes: String, _ action: @escaping () -> Void) {
+        question = Question(title: title, text: text, yes: yes, action: action)
+    }
+
+    private func load() async {
+        guard let client = store.client() else { return }
+        do {
+            let state = try await client.boxPower()
+            power = state
+            problem = state.problem.map { BoxProblem.from(text: $0).message }
+        } catch {
+            problem = BoxProblem.from(error).message
+        }
+    }
+
+    private func set(_ action: String, sure: Bool = false) {
+        guard let client = store.client() else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await client.boxSetPower(action, sure: sure)
+                switch action {
+                case "on": problem = "Turning the PC on…"
+                case "restart": problem = "Restarting the PC. This can take two minutes."
+                default: problem = "Turning the PC off…"
+                }
+                // The next look, within 5 seconds, shows the new state.
+            } catch {
+                let refusal = BoxProblem.from(error)
+                if refusal.code == BoxProblem.notSure, action == "on", !sure {
+                    ask("Is the PC off?", "The box can't see it. If the PC is on, this turns it off.",
+                        yes: "It is off, turn it on") { set("on", sure: true) }
+                } else {
+                    problem = refusal.message
+                }
+            }
         }
     }
 }

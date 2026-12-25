@@ -799,10 +799,8 @@ enum AutoConnectStatus {
 
     /// Full sentence for the large lean-back surface. Matches autoConnectSentence.
     static func sentence(_ t: AutoConnectTarget?) -> String {
-        guard let t else { return "Reaching your machines…" }
-        switch t.role {
-        case .machine: return "Connecting to \(t.name)…"
-        case .primary, .secondary: return "\(roleWord(t.role)) (\(t.name)) is online — connecting…"
-        }
+        // Box product: one sentence, the PC's name, no roles.
+        guard let t else { return "Looking for your PC…" }
+        return "Connecting to \(t.name)…"
     }
 }

@@ -1,4 +1,8 @@
-// MachinePickerView.swift — pick a machine from the account, not by typing an IP.
+// MachinePickerView.swift — the account's PCs (one Yaver box each).
+//
+// Box product (25.12.2026): with no PC chosen yet this list is the TV's home
+// screen (isHome); otherwise it opens from the chosen PC's card to switch.
+// Worker machines, the analysis fallback and the old roles are not shown.
 //
 // This is the fix for the empty "No box selected → Add box" state: the TV now
 // lists the machines the account already has (GET /devices/list) with liveness,
@@ -11,6 +15,10 @@
 import SwiftUI
 
 struct MachinePickerView: View {
+    /// True when this list is the home screen: no Back button, and choosing a
+    /// PC changes the home screen to that PC by itself.
+    var isHome = false
+
     @EnvironmentObject var store: YaverStore
     @Environment(\.dismiss) private var dismiss
 
@@ -38,7 +46,7 @@ struct MachinePickerView: View {
                 if loading {
                     VStack(spacing: 16) {
                         ProgressView().scaleEffect(1.5)
-                        Text("Loading your machines…").foregroundStyle(.secondary)
+                        Text("Loading your PCs…").foregroundStyle(.secondary)
                     }
                 } else if let error {
                     errorView(error)
@@ -48,26 +56,19 @@ struct MachinePickerView: View {
                     list
                 }
             }
-            .navigationTitle("Your machines")
+            .navigationTitle("Your PCs")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Back") { dismiss() }
+                if !isHome {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Back") { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    NavigationLink("Type an address", destination: AddBoxView())
+                    NavigationLink("Type the box's address", destination: AddBoxView())
                 }
-                if store.primaryDeviceId != nil && devices.contains(where: { $0.deviceId != store.primaryDeviceId }) {
+                if isHome {
                     ToolbarItem(placement: .primaryAction) {
-                        Button(store.showWorkerDevices
-                               ? "Hide workers · \(devices.filter { $0.deviceId != store.primaryDeviceId && isLive($0) }.count) ready"
-                               : "Show workers · \(devices.filter { $0.deviceId != store.primaryDeviceId && isLive($0) }.count)/\(devices.filter { $0.deviceId != store.primaryDeviceId }.count) ready") {
-                            let next = !store.showWorkerDevices
-                            store.showWorkerDevices = next
-                            Task {
-                                guard !store.token.isEmpty else { return }
-                                try? await MachineRegistry.saveShowWorkerDevices(token: store.token, enabled: next)
-                            }
-                        }
+                        Button("Sign out", role: .destructive) { store.signOut() }
                     }
                 }
             }
@@ -80,7 +81,7 @@ struct MachinePickerView: View {
         .alert(item: $removalCandidate) { device in
             Alert(
                 title: Text("Remove \(device.displayName)?"),
-                message: Text("It disappears from every Yaver surface immediately. If it is repaired or reset, pairing Yaver again recreates it."),
+                message: Text("It disappears from your PCs everywhere at once. To use it again, add the box again with the phone app."),
                 primaryButton: .destructive(Text("Remove")) {
                     Task { await remove(device) }
                 },
@@ -123,7 +124,7 @@ struct MachinePickerView: View {
                             Button(role: .destructive) {
                                 removalCandidate = d
                             } label: {
-                                Label("Remove from Yaver", systemImage: "trash")
+                                Label("Remove this box", systemImage: "trash")
                             }
                         }
                         .accessibilityIdentifier("devices.machine.\(d.deviceId)")
@@ -131,8 +132,6 @@ struct MachinePickerView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 18)
-
-                remotelessOption
             }
             .padding(32)
         }
@@ -147,9 +146,9 @@ struct MachinePickerView: View {
                 .background((store.selectedBox == nil ? Color.orange : Color.green).opacity(0.16),
                             in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 5) {
-                Text(store.selectedBox == nil ? "Choose where the TV connects" : "Connected to \(store.selectedBox?.name ?? "a machine")")
+                Text(store.selectedBox == nil ? "Choose a PC" : "PC: \(store.selectedBox?.name ?? "")")
                     .font(.system(size: 28, weight: .bold))
-                Text("Your machines connect directly when possible and use your relay as fallback.")
+                Text("The TV reaches the box directly when it can, and through the internet when it cannot.")
                     .font(.system(size: 17))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -170,12 +169,9 @@ struct MachinePickerView: View {
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
     }
 
-    // Reachable + fresh first; parked/managed next; stale/offline last.
+    // Online first, then by name.
     private var sortedDevices: [RegisteredDevice] {
-        let visible = store.primaryDeviceId != nil && !store.showWorkerDevices
-            ? devices.filter { $0.deviceId == store.primaryDeviceId }
-            : devices
-        return visible.sorted { a, b in
+        devices.sorted { a, b in
             let (la, lb) = (isLive(a), isLive(b))
             if la != lb { return la }
             return a.displayName.localizedCaseInsensitiveCompare(b.displayName) == .orderedAscending
@@ -190,36 +186,13 @@ struct MachinePickerView: View {
 
     private var emptyView: some View {
         VStack(spacing: 16) {
-            Image(systemName: "server.rack").font(.system(size: 56)).foregroundStyle(.secondary)
-            Text("No machines on your account yet").font(.title2)
-            Text("Run `yaver serve` on a computer signed in as you, and it appears here. Or type a LAN address.")
+            Image(systemName: "pc").font(.system(size: 56)).foregroundStyle(.secondary)
+            Text("No box on your account yet").font(.title2)
+            Text("Add a box with the Yaver app on your phone. It shows up here.")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 640)
-            NavigationLink("Type an address", destination: AddBoxView()).padding(.top, 8)
-            if store.remotelessAllowed { remotelessOption }
+            NavigationLink("Type the box's address", destination: AddBoxView()).padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var remotelessOption: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("No machine right now?")
-                .font(.system(size: 18, weight: .semibold))
-            Text("Remoteless fallback supports DeepSeek analysis/chat only on this TV. Git edits, shell commands, builds, tests, deploys, Vibing, and live previews still need your primary/secondary machine.")
-                .font(.system(size: 15))
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
-            Button {
-                store.useRemotelessMode()
-                dismiss()
-            } label: {
-                Label("Use analysis fallback", systemImage: "arrow.forward.circle")
-            }
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier("devices.continue-remoteless")
-        }
-        .padding(20)
-        .frame(maxWidth: 620, alignment: .leading)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func errorView(_ msg: String) -> some View {
@@ -227,8 +200,7 @@ struct MachinePickerView: View {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 48)).foregroundStyle(.orange)
             Text(msg).multilineTextAlignment(.center).frame(maxWidth: 640)
             Button("Try again") { Task { await load() } }
-            NavigationLink("Type an address", destination: AddBoxView())
-            if store.remotelessAllowed { remotelessOption }
+            NavigationLink("Type the box's address", destination: AddBoxView())
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -294,13 +266,13 @@ struct MachinePickerView: View {
         // still selectable when the account has a resolved relay endpoint.
         let directHost = host ?? ""
         guard !directHost.isEmpty || resolvedRelayUrl?.isEmpty == false else {
-            error = "\(d.displayName) has no reachable address. Type one manually."
+            error = "\(d.displayName) has no address that answers. Check the box's power and internet, or type its address."
             return
         }
         let box = boxTarget(for: d, host: directHost)
         store.addBox(box)
         store.select(box)
-        dismiss()
+        if !isHome { dismiss() }
     }
 
     private func remove(_ device: RegisteredDevice) async {
@@ -340,7 +312,7 @@ private struct MachineRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
-                Image(systemName: platformIcon)
+                Image(systemName: "pc")
                     .font(.system(size: 32))
                     .frame(width: 48, height: 48)
                     .foregroundStyle(selected ? .green : .primary)
@@ -375,21 +347,9 @@ private struct MachineRow: View {
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
     }
 
-    private var platformIcon: String {
-        switch device.platform?.lowercased() {
-        case "macos", "darwin": return "desktopcomputer"
-        case "linux": return "server.rack"
-        case "windows": return "pc"
-        default: return "cpu"
-        }
-    }
-
+    // The box's platform is the box's, not the PC's, so it is not shown.
     private var subtitle: String {
-        var parts: [String] = []
-        if let p = device.platform { parts.append(p) }
-        if let v = device.agentVersion { parts.append(v) }
-        if device.wakeable { parts.append("managed") }
-        return parts.joined(separator: " · ")
+        device.agentVersion.map { "Box \($0)" } ?? "Yaver box"
     }
 
     private var fresh: Bool {
@@ -400,19 +360,15 @@ private struct MachineRow: View {
 
     @ViewBuilder private var statusBadge: some View {
         if selected {
-            badge("Selected", .blue)
-        } else if primary {
-            badge("Primary", .blue)
+            badge("Chosen", .blue)
         } else if device.needsAuth == true || device.controlPlaneStatus?.state == "needs-auth" {
-            badge("Sign in", .orange)
-        } else if device.wakeable && device.isOnline != true {
-            badge("Wake", .orange)
+            badge("Signed out", .orange)
         } else if fresh && (device.controlPlaneStatus?.relayPath == "unavailable" || device.relayConnected == false) {
-            badge("LAN only", .orange)
+            badge("Same network only", .orange)
         } else if fresh {
-            badge(device.relayConnected == false ? "LAN-only" : "Online", .green)
+            badge("Online", .green)
         } else if device.isOnline == true {
-            badge("Stale", .yellow)
+            badge("Not answering", .yellow)
         } else {
             badge("Offline", .gray)
         }

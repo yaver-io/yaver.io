@@ -18,9 +18,11 @@ struct YaverTVApp: App {
 }
 
 struct RootView: View {
-    @State private var plainSSH = false
     @EnvironmentObject var store: YaverStore
 
+    // The box product (25.12.2026): sign in, then the PCs. The old SSH entry
+    // (PlainSSHView, TVDirectPaneScreen) is out of the navigation; its code
+    // stays until the old product is removed.
     var body: some View {
         Group {
             if store.isAuthenticated {
@@ -29,8 +31,6 @@ struct RootView: View {
                 SignInView()
             }
         }
-        .safeAreaInset(edge: .bottom) { Button("SSH · no Yaver account required") { plainSSH = true }.padding(8) }
-        .sheet(isPresented: $plainSSH) { PlainSSHView(approvalBackend: Backend.convexSiteURL, approvalToken: store.token, paneContent: { AnyView(TVDirectPaneScreen(model: $0)) }) }
         .task(id: store.token) { await store.refreshAppearanceSettings() }
     }
 }
