@@ -221,3 +221,13 @@ and everything that failed or was skipped with the reason.
 - 25.12.2026: plan written. Done before it: front page and `/pcs` live; box presets for AI tools,
   offline owner access, passive network answer, phone "Keep it running" screen (branch
   `box-keep-ai-offline`, pull request 20). Nothing has run on a real box yet.
+
+- 25.12.2026, later: pushed to `main`: tesseract in `install-box.sh` and `docs/BOX_FIRST_TEST.md`
+  (51f8c7f); remote-path audit `docs/BOX_REMOTE_PATH.md` (ed9ccbd); phone "What is running" and
+  the ten audit faults (e4c7757); web `/pcs` parity, old pages retired, desktop opens `/pcs`
+  (9347cd8). None of it has run on a phone, in a browser or on a box. No flashable box image
+  exists yet: `build-pi-image.sh` still builds the old Pi 5 image.
+- 25.12.2026, owner: no Yaver tunnel or relay for boxes. Outside way = one Cloudflare tunnel per
+  box; Yaver's Hetzner server = the coordination service (sign-in, boxes, shares, grants,
+  tunnel provisioning), always on. One user must never reach another user's data, backend
+  included. Quick tunnel switched off on a box.

@@ -196,6 +196,10 @@ changing those.
   path exists; delete every test/builder box the moment it's done. The user's
   standing directive (2026-06-20): "always pay metered, never ever launch
   something Hetzner will charge monthly automatically."
+  **One exception (owner, 2026-12-25): the Yaver Box coordination service**
+  (sign-in, boxes, shares, grants, Cloudflare tunnel provisioning) is one small
+  always-on Hetzner server, because sign-in must answer at any time. It is the
+  only one. Everything else stays scale-to-zero. See `docs/BOX_REMOTE_PATH.md`.
 - **Repo/resource boundary: touch only Yaver project resources.** When working
   in this `yaver.io` repo, agents may modify only files, cloud resources,
   Convex rows, Hetzner servers/snapshots/volumes, LemonSqueezy state, and other

@@ -7,6 +7,18 @@ from reading the code. Where a doc and the code disagree, the code is stated and
 Words: "box" is the Pi next to the PC. "Carrier" is whatever sits between app and box (our relay,
 Cloudflare). "Sign-in service" is the backend that knows users, boxes and shares (Convex today).
 
+## 0. Owner's decision (25.12.2026, after this audit)
+
+- **No Yaver tunnel and no Yaver relay for boxes.** From outside a box is reached through a
+  Cloudflare tunnel, one per box (section 5.1, option A with C in front). The relay way and the
+  anonymous quick tunnel go; the quick tunnel is already off on a box (`cf_autotunnel.go`,
+  reason `box_no_public_tunnel`).
+- **Yaver's own Hetzner server is the coordination service:** sign-in, accounts, boxes, shares,
+  grants, and the only holder of the Cloudflare provisioning token (sections 5.2, 5.6). It runs
+  all the time; this is the one allowed exception to "never leave a Hetzner server running".
+- Direct connection (same network, the box's own Wi-Fi) stays first choice.
+- Still open: whether boxes get a Cloudflare account of their own (5.1, last bullet).
+
 ## 1. How a client reaches a box today
 
 There are five ways. Only the first two need nothing outside the owner's network.
