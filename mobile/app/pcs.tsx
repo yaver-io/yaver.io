@@ -11,15 +11,19 @@ import { getConvexSiteUrlSync } from "../src/lib/backendConfig";
 import { askBoxServer, boxesForMe, listProblem, proofLine, sendProofLink, type Invitation, type SharedBox } from "../src/lib/boxAccess";
 import { homeTiles, type KnownBox } from "../src/lib/boxDirect";
 import { boxesNearby, forgetBox, syncBoxes } from "../src/lib/boxDirectPhone";
+import { BOX_LOCKED_SHORT, BOX_LOCKED_TEXT, boxSaysLocked } from "../src/lib/pcRescue";
+import { quicClient } from "../src/lib/quic";
 import { BLUE, BoxPicture, Button, Card, Line, Note, Page, Problem } from "../src/components/HomeKit";
 
 export default function PcsScreen() {
   const c = useColors();
   const router = useRouter();
-  const { devices, selectDevice, refreshDevices, isLoadingDevices, deviceListError } = useDevice();
+  const { devices, activeDevice, connectionStatus, selectDevice, refreshDevices, isLoadingDevices, deviceListError } = useDevice();
   const { token, user } = useAuth();
   const [known, setKnown] = useState<KnownBox[]>([]);
   const [nearby, setNearby] = useState<ReadonlySet<string>>(new Set());
+  const [lockedNearby, setLockedNearby] = useState<ReadonlySet<string>>(new Set());
+  const [lockedOnline, setLockedOnline] = useState("");
   const [opening, setOpening] = useState("");
   const [shared, setShared] = useState<SharedBox[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -53,13 +57,31 @@ export default function PcsScreen() {
     let gone = false;
     const look = () => {
       const away = known.filter((k) => !devices.some((d) => d.id === k.id && d.online));
-      void boxesNearby(user.id, away).then((found) => { if (!gone) setNearby(found); }).catch(() => {});
+      const locked = new Set<string>();
+      void boxesNearby(user.id, away, locked).then((found) => { if (!gone) { setNearby(found); setLockedNearby(locked); } }).catch(() => {});
     };
     look();
     const again = setInterval(look, 20_000);
     return () => { gone = true; clearInterval(again); };
   }, [user?.id, known, devices]));
   const tiles = useMemo(() => homeTiles(devices, known, nearby), [devices, known, nearby]);
+
+  // Locked with the button on the box: say that, not "offline" or a connection
+  // problem. Only a box the phone has a connection to can be asked; any other
+  // box says it on the PC's screen when it is opened.
+  const connectedId = connectionStatus === "connected" ? activeDevice?.id ?? "" : "";
+  useFocusEffect(useCallback(() => {
+    if (!connectedId) { setLockedOnline(""); return; }
+    let gone = false;
+    const look = () => {
+      void quicClient.agentRequest(connectedId, "/kvm/status", {}, 6000).then((res) => res.json())
+        .then((said) => { if (!gone) setLockedOnline(boxSaysLocked(said) ? connectedId : ""); }).catch(() => {});
+    };
+    look();
+    const again = setInterval(look, 20_000);
+    return () => { gone = true; clearInterval(again); };
+  }, [connectedId]));
+  const isLocked = (id: string) => id === lockedOnline || lockedNearby.has(id);
 
   const change = useCallback(async (body: object) => {
     setProblem("");
@@ -150,11 +172,14 @@ export default function PcsScreen() {
     );
   }
   const one = tiles.length + shared.length === 1;
-  const tile = (key: string, name: string, online: boolean, below: string, press: () => void, more: () => void) => (
+  const tile = (key: string, name: string, online: boolean, text: string, press: () => void, more: () => void) => {
+    const locked = online && isLocked(key);
+    const below = locked ? (one ? BOX_LOCKED_TEXT : BOX_LOCKED_SHORT) : text;
+    return (
     <View key={key} style={[s.tile, { width: one ? "100%" : "47.5%", backgroundColor: c.bgCard }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${online ? "open" : "offline"}`} accessibilityState={{ busy: opening === key }} onPress={press}
-        style={[s.screen, { height: one ? 190 : 92, backgroundColor: online ? BLUE : "#55555e" }]}>
-        <Text style={s.state}>{opening === key ? "Opening" : online ? "Open" : "Offline"}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${locked ? "locked" : online ? "open" : "offline"}`} accessibilityState={{ busy: opening === key }} onPress={press}
+        style={[s.screen, { height: one ? 190 : 92, backgroundColor: online && !locked ? BLUE : "#55555e" }]}>
+        <Text style={s.state}>{opening === key ? "Opening" : locked ? "Locked" : online ? "Open" : "Offline"}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`${name} settings`} onPress={more} style={s.name}>
         <View style={{ flex: 1 }}>
@@ -164,13 +189,16 @@ export default function PcsScreen() {
         <Text style={{ color: c.textMuted, fontSize: 24 }}>›</Text>
       </Pressable>
     </View>
-  );
+    );
+  };
+  const anyLocked = !one && tiles.some((t) => t.state !== "offline" && isLocked(t.id));
   return (
     <Page title="Home" right={top}>
       {notLoaded ? <Problem>{notLoaded}</Problem> : null}
       {problem ? <Problem>{problem}</Problem> : null}
       {notLoaded ? <Button kind="plain" label="Check again" onPress={() => { void refreshDevices(); }} /> : null}
       {waiting}
+      {anyLocked ? <Note>{BOX_LOCKED_TEXT}</Note> : null}
       <View style={s.grid}>
         {tiles.map((t) => {
           const d = devices.find((x) => x.id === t.id);

@@ -37,16 +37,16 @@
           "NSAllowsArbitraryLoads": true,
           "_comment_NSAllowsLocalNetworking": "REMOVED DELIBERATELY 2026-08-03: Apple IGNORES NSAllowsArbitraryLoads when NSAllowsLocalNetworking is present, so setting both left the arbitrary-loads flag INERT and kept 100.64/10 (Tailscale/Mesh CGNAT) blocked. Proven by experiment on visionOS. expo prebuild regenerates Info.plist from this file, so the two MUST agree or the next prebuild silently undoes the fix."
         },
-        "NSMicrophoneUsageDescription": "Yaver uses your microphone for voice input — send tasks by speaking instead of typing.",
-        "NSSpeechRecognitionUsageDescription": "Yaver uses speech recognition to transcribe your voice into task descriptions.",
-        "NSCameraUsageDescription": "Yaver uses your camera for private on-device API-token scanning, Silent Input lip reading, machine pairing, secure handoff, task photos, and apps you run for testing. Credential scans stay on this device. Silent Input records no audio and sends only mouth crops to your selected machine.",
+        "NSMicrophoneUsageDescription": "Yaver does not record sound. The microphone is not needed to see or control your PC.",
+        "NSSpeechRecognitionUsageDescription": "Yaver does not listen to speech. Speech recognition is not needed to see or control your PC.",
+        "NSCameraUsageDescription": "Yaver uses the camera to scan the code on your Yaver Box when you add it, and to scan a sign-in code shown on another screen.",
         "NSFaceIDUsageDescription": "Yaver uses Face ID to confirm sensitive actions such as approving a TV sign-in.",
-        "NSPhotoLibraryUsageDescription": "Yaver uses photos you select to attach images to tasks or privately recognize an API token on this device. Credential images and recognized text are not uploaded by the scanner.",
-        "NSLocationWhenInUseUsageDescription": "Yaver provides location access to apps you run for testing.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Yaver provides location access to apps you run for testing.",
+        "NSPhotoLibraryUsageDescription": "Yaver does not need your photos to see or control your PC.",
+        "NSLocationWhenInUseUsageDescription": "Yaver does not need your location to see or control your PC.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Yaver does not need your location to see or control your PC.",
         "NSBluetoothAlwaysUsageDescription": "Yaver uses Bluetooth to find your Yaver Box next to you and to set up its Wi-Fi.",
         "NSBluetoothPeripheralUsageDescription": "Yaver uses Bluetooth to find your Yaver Box next to you and to set up its Wi-Fi.",
-        "NSMotionUsageDescription": "Yaver provides motion sensor access to apps you run for testing.",
+        "NSMotionUsageDescription": "Yaver does not need motion data to see or control your PC.",
         "NSLocalNetworkUsageDescription": "Yaver connects directly to your Yaver Box on the same Wi-Fi, or on the box's own Wi-Fi, to show your PC's screen and send keys without internet.",
         "NSBonjourServices": [
           "_yaver._udp",
@@ -163,14 +163,14 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Yaver uses photos you select to attach images to tasks or privately recognize an API token on this device. Credential images and recognized text are not uploaded by the scanner.",
-          "cameraPermission": "Yaver uses your camera for private on-device API-token scanning, Silent Input lip reading, machine pairing, secure handoff, task photos, and apps you run for testing. Credential scans stay on this device. Silent Input records no audio and sends only mouth crops to your selected machine."
+          "photosPermission": "Yaver does not need your photos to see or control your PC.",
+          "cameraPermission": "Yaver uses the camera to scan the code on your Yaver Box when you add it, and to scan a sign-in code shown on another screen."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Yaver uses your camera for private on-device API-token scanning, Silent Input lip reading, machine pairing, secure handoff, task photos, and apps you run for testing. Credential scans stay on this device. Silent Input records no audio and sends only mouth crops to your selected machine."
+          "cameraPermission": "Yaver uses the camera to scan the code on your Yaver Box when you add it, and to scan a sign-in code shown on another screen."
         }
       ],
       [
@@ -182,7 +182,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Yaver provides location access to apps you run for testing."
+          "locationAlwaysAndWhenInUsePermission": "Yaver does not need your location to see or control your PC."
         }
       ],
       "expo-sensors",

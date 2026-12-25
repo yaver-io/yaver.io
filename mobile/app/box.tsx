@@ -1,6 +1,7 @@
-// One box: who may use it, how it turns the PC on, its hotspot. Owner only.
-import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Switch, Text, View } from "react-native";
+// One box: who may use it, how it turns the PC on, its internet, its hotspot,
+// and the phones that may use it without internet. Owner only.
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Platform, Switch, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useAuth } from "../src/context/AuthContext";
@@ -8,13 +9,18 @@ import { useColors } from "../src/context/ThemeContext";
 import { useDevice } from "../src/context/DeviceContext";
 import { getConvexSiteUrlSync } from "../src/lib/backendConfig";
 import { askBoxServer, type Allowance, type BoxPerson, type PowerState } from "../src/lib/boxAccess";
+import type { DirectBoxWay } from "../src/lib/boxDirect";
+import { directWay, phoneKey } from "../src/lib/boxDirectPhone";
 import { connectBox, findBoxes } from "../src/lib/boxLink";
+import { boxNetwork, networkLines, type BoxNetworkView } from "../src/lib/boxNetwork";
+import { NO_ANSWER, parsePhones, phoneLine, removeAnswer, removePath, removeQuestion, type BoxPhone } from "../src/lib/boxPhones";
 import { BoxError, BoxSetup, boxKeyName, type BoxHotspot, type BoxNetwork, type HotspotMode, type NetworkStep } from "../src/lib/boxSetup";
+import { withDeadline } from "../src/lib/connectGuard";
 import { POWER_SETUP_ROW, controlProblem } from "../src/lib/pcRescue";
 import { quicClient } from "../src/lib/quic";
 import { BLUE, Button, Card, Field, Line, Note, Page, Problem } from "../src/components/HomeKit";
 
-type Part = "" | "network" | "people" | "power" | "hotspot" | "name";
+type Part = "" | "network" | "people" | "power" | "hotspot" | "name" | "phones";
 const MODES: { id: HotspotMode; title: string; text: string }[] = [
   { id: "auto", title: "When there is no Wi-Fi", text: "Best for most people" },
   { id: "on", title: "Always", text: "The box keeps its own Wi-Fi on" },
@@ -22,6 +28,18 @@ const MODES: { id: HotspotMode; title: string; text: string }[] = [
 ];
 const USING = { cable: "Home cable", wifi: "Home Wi-Fi", sim: "SIM", none: "Nothing" };
 const words = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Try again.");
+
+/** A yes/no question. A browser has no Alert with buttons, so it gets its own (same as pc-running.tsx). */
+function askYes(title: string, text: string, yes: string): Promise<boolean> {
+  if (Platform.OS === "web") {
+    const page = globalThis as unknown as { confirm?: (message: string) => boolean };
+    return Promise.resolve(page.confirm ? page.confirm(`${title}\n\n${text}`) : false);
+  }
+  return new Promise<boolean>((done) => Alert.alert(title, text, [
+    { text: "Cancel", style: "cancel", onPress: () => done(false) },
+    { text: yes, style: "destructive", onPress: () => done(true) },
+  ], { cancelable: true, onDismiss: () => done(false) }));
+}
 
 /** Hotspot settings travel by Bluetooth, so they work when the box has no internet. */
 async function besideBox<T>(name: string, work: (box: BoxSetup) => Promise<T>): Promise<T> {
@@ -40,7 +58,7 @@ async function besideBox<T>(name: string, work: (box: BoxSetup) => Promise<T>): 
 export default function BoxScreen() {
   const router = useRouter();
   const c = useColors();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { devices, activeDevice, connectionStatus, selectDevice, setDeviceAlias, refreshDevices } = useDevice();
   const { id } = useLocalSearchParams<{ id: string }>();
   const box = devices.find((d) => d.id === id);
@@ -58,6 +76,11 @@ export default function BoxScreen() {
 
   const [network, setNetwork] = useState<BoxNetwork | null>(null);
   const [steps, setSteps] = useState<NetworkStep[] | null>(null);
+  const [net, setNet] = useState<BoxNetworkView | null>(null); // what the box itself reports, no Bluetooth needed
+  const [phones, setPhones] = useState<BoxPhone[] | null>(null);
+  const [phoneNote, setPhoneNote] = useState(""); // what the box said after a phone was removed
+  const directBox = useRef<DirectBoxWay | null>(null);
+  useEffect(() => () => { directBox.current?.close(); directBox.current = null; }, [id]);
 
   const ask = useCallback(<T,>(body: object) => askBoxServer<T>(getConvexSiteUrlSync(), token, { deviceId: id, ...body }), [id, token]);
   const run = useCallback(async (what: string, work: () => Promise<void>) => {
@@ -88,12 +111,69 @@ export default function BoxScreen() {
     if (!res?.ok) throw new Error(controlProblem(reply).message);
     return reply;
   };
+  // One request to the box itself, with a time limit. With internet it goes the
+  // signed-in way; a box our server does not see is asked directly when this
+  // phone may use it without internet.
+  const reach = async (path: string, init: RequestInit = {}, timeoutMs = 10000): Promise<Response> => {
+    if (box.online) {
+      if (activeDevice?.id !== box.id || connectionStatus !== "connected") {
+        await withDeadline(selectDevice(box).then(() => true).catch(() => false), 20000, false);
+      }
+      return quicClient.agentRequest(box.id, path, init, timeoutMs);
+    }
+    if (!directBox.current && user?.id) directBox.current = await directWay(user.id, box.id);
+    if (!directBox.current) throw new Error("The box is offline. Check that it has power.");
+    return directBox.current.request(path, init, timeoutMs);
+  };
+  // With internet the box does not say which phone is asking; the phone knows its own id.
+  const myPhoneId = async () => (user?.id ? (await phoneKey(user.id).catch(() => null))?.id ?? "" : "");
+  const loadPhones = async () => {
+    const res = await reach("/box/direct/phones").catch((e) => { throw new Error(e instanceof Error && /^(The|This) box /.test(e.message) ? e.message : NO_ANSWER); });
+    const list = res.ok ? parsePhones(await res.json().catch(() => null), await myPhoneId()) : null;
+    if (!list) throw new Error(res.status === 404 ? "Update the box to see its phones." : NO_ANSWER);
+    setPhones(list);
+  };
+  const openPhones = () => { setPhoneNote(""); show("phones"); void run("phones", loadPhones); };
+  // The last phone goes only after a yes to the box's own sentence about it.
+  const removePhone = async (p: BoxPhone) => {
+    const first = removeQuestion(p, phones?.length ?? 0);
+    if (first && !(await askYes(first.title, first.text, "Remove"))) return;
+    setPhoneNote("");
+    setProblem("");
+    for (let last = false; ;) {
+      setBusy(p.id);
+      let res: Response | null = null;
+      let body: unknown = null;
+      try {
+        res = await reach(removePath(p.id, last), { method: "DELETE" });
+        body = await res.json().catch(() => null);
+      } catch { /* no answer: said below */ }
+      const a = removeAnswer(res?.status ?? 0, body, await myPhoneId());
+      setBusy("");
+      if (a.kind === "removed") { setPhones(a.phones); setPhoneNote(a.what); return; }
+      if (a.kind === "last" && !last) {
+        if (!(await askYes("Remove the only phone?", a.question, "Remove"))) return;
+        last = true;
+        continue;
+      }
+      setProblem(a.kind === "last" ? NO_ANSWER : a.message);
+      if (a.kind === "unknown") void loadPhones().catch(() => {}); // show the list as the box has it now
+      return;
+    }
+  };
+
   // The count on the first page may fail quietly; the People page itself never does.
   const openPeople = () => { show("people"); void run("people", loadPeople); };
   const openPower = () => { show("power"); void run("power", async () => { const p = await power_("/kvm/power"); setPower(p); setCable(p.cable); setMac(p.mac ?? ""); }); };
   const openHotspot = () => { show("hotspot"); void run("hotspot", async () => setHotspot(await besideBox(box.name, (b) => b.hotspot()))); };
 
-  const openNetwork = () => { setSteps(null); show("network"); void run("network", async () => setNetwork(await besideBox(box.name, (b) => b.network()))); };
+  const openNetwork = () => {
+    setSteps(null);
+    show("network");
+    // The box's own report needs no Bluetooth. When it does not come, the Bluetooth answer below still shows.
+    void boxNetwork({ request: reach, frameUrl: () => "" }).then(setNet).catch(() => setNet(null));
+    void run("network", async () => setNetwork(await besideBox(box.name, (b) => b.network())));
+  };
   const changeNetwork = (what: string, change: { forPc?: boolean; simForPc?: boolean }) => {
     void run(what, async () => setNetwork(await besideBox(box.name, (b) => b.setNetwork(change))));
   };
@@ -106,14 +186,17 @@ export default function BoxScreen() {
       <Page title="Internet" text="Home internet goes into the box and on to the PC. With a SIM, both stay online when home internet stops." back={back}
         foot={network || problem ? <Button label={network ? "Check the connection" : "Try again"} busy={busy === "check" || busy === "network"} onPress={network
           ? () => { void run("check", async () => setSteps(await besideBox(box.name, (b) => b.networkCheck()))); } : openNetwork} /> : undefined}>
+        {net ? <Card>{networkLines(net).map((l) => <Line key={l.title} title={l.title} text={l.text} end={l.end} />)}</Card> : null}
         {problem ? <Problem>{problem}</Problem> : null}
         {network ? (
           <>
-            <Card>
-              <Line title="Using now" end={USING[network.using]} />
-              <Line title="Internet" end={network.online ? "Works" : "No internet"} />
-              <Line title="SIM" text={network.sim ? undefined : "Optional: plug in a USB SIM stick"} end={network.sim ? "Ready" : "None"} />
-            </Card>
+            {net ? null : (
+              <Card>
+                <Line title="Using now" end={USING[network.using]} />
+                <Line title="Internet" end={network.online ? "Works" : "No internet"} />
+                <Line title="SIM" text={network.sim ? undefined : "Optional: plug in a USB SIM stick"} end={network.sim ? "Ready" : "None"} />
+              </Card>
+            )}
             <Card>
               {([["forPc", "Internet for the PC", pcText], ["simForPc", "PC may use the SIM", "Its downloads and updates use your SIM data too"]] as const).map(([what, title, text]) => (
                 <View key={what} style={{ minHeight: 58, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 }}>
@@ -127,7 +210,7 @@ export default function BoxScreen() {
               ))}
             </Card>
           </>
-        ) : busy ? <Note>Connecting by Bluetooth. Stay next to the box.</Note> : null}
+        ) : busy ? <Note>{net ? "Connecting by Bluetooth to show the settings. Stay next to the box." : "Connecting by Bluetooth. Stay next to the box."}</Note> : null}
         {steps ? <Card>{steps.map((s) => <Line key={s.name} title={s.name} text={s.help || undefined} end={s.ok ? s.value : `✕ ${s.value}`} />)}</Card> : null}
       </Page>
     );
@@ -153,6 +236,22 @@ export default function BoxScreen() {
           await loadPeople();
         }); }} />
         <Note>They sign in to the Yaver app with this address and accept there.</Note>
+      </Page>
+    );
+  }
+  if (part === "phones") {
+    return (
+      <Page title="Phones" text="These phones can use the box without internet, for example on the box's own Wi-Fi." back={back}
+        foot={problem && !phones ? <Button label="Try again" busy={busy === "phones"} onPress={openPhones} /> : undefined}>
+        {problem ? <Problem>{problem}</Problem> : null}
+        {phoneNote ? <Note>{phoneNote}</Note> : null}
+        {!phones && busy === "phones" ? <Note>Asking the box…</Note> : null}
+        {phones?.length ? (
+          <Card>{phones.map((p) => (
+            <Line key={p.id} title={p.name} text={phoneLine(p) || undefined} end={busy === p.id ? "Removing" : "Remove"}
+              onPress={busy ? undefined : () => { void removePhone(p); }} />))}</Card>
+        ) : phones ? <Note>No phone yet.</Note> : null}
+        {phones ? <Note>A phone is added by itself when it opens the PC while the phone and the box have internet.</Note> : null}
       </Page>
     );
   }
@@ -223,8 +322,9 @@ export default function BoxScreen() {
         <Line title="People" text="Give others access to this PC" end={people ? `${people.length || "Only you"}  ›` : "›"} onPress={openPeople} />
         <Line title={POWER_SETUP_ROW} text="Power cable or network" end="›" onPress={openPower} />
         <Line title="Keep it running" text="Turn it back on, start AI tools" end="›" onPress={() => router.push({ pathname: "/pc-keep", params: { id: box.id } })} />
-        <Line title="Internet" text="Home, SIM and the PC's cable" end="›" onPress={openNetwork} />
+        <Line title="Internet" text="How the box is online, SIM and the PC's cable" end="›" onPress={openNetwork} />
         <Line title="Box hotspot" text="For places without Wi-Fi" end="›" onPress={openHotspot} />
+        <Line title="Phones" text="That can use the box without internet" end="›" onPress={openPhones} />
         <Line title="Name" end={`${title}  ›`} onPress={() => { setName(title); show("name"); }} />
         <Line title="Change Wi-Fi" end="›" onPress={() => router.push("/add-box")} />
       </Card>

@@ -8,10 +8,12 @@
 // box's own desktop. There is no AI on this screen.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, BackHandler, Dimensions, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as ScreenOrientation from "expo-screen-orientation";
+import { StatusBar } from "expo-status-bar";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { useColors } from "../src/context/ThemeContext";
 import { useAuth } from "../src/context/AuthContext";
@@ -22,8 +24,9 @@ import type { DirectBoxWay } from "../src/lib/boxDirect";
 import { directWay, enrolPhone } from "../src/lib/boxDirectPhone";
 import { quicClient } from "../src/lib/quic";
 import { AppBackButton } from "../src/components/AppBackButton";
+import { breakpoints } from "../src/theme/tokens";
 import {
-  KEYS, MODIFIERS, PC_MAKES, RESTART_CHORD, START_KEYS, START_MS, chord, controlProblem, keyLabel, moveAction,
+  BOX_LOCKED_TEXT, KEYS, MODIFIERS, PC_MAKES, RESTART_CHORD, START_KEYS, START_MS, chord, controlProblem, keyLabel, moveAction,
   pointerAction, startKey,
   type ControlProblem, type KvmAction, type Modifier, type StartGoal,
 } from "../src/lib/pcRescue";
@@ -222,6 +225,36 @@ export default function PcRescueScreen() {
   const [pageReady, setPageReady] = useState(false);
   const [powerOpen, setPowerOpen] = useState(false);
   const [power, setPower] = useState<PowerState | null>(null);
+
+  // Full screen: only the picture, turned on its side. The phone turns back
+  // upright when full screen is left, and when this screen is left.
+  const [full, setFull] = useState(false);
+  const fullRef = useRef(false);
+  const upright = useCallback(() => {
+    const { width, height } = Dimensions.get("window");
+    // Tablets turn freely in this app, phones stay upright (app/_layout.tsx).
+    const free = Math.min(width, height) >= breakpoints.tablet;
+    void (async () => {
+      try {
+        if (free) await ScreenOrientation.unlockAsync();
+        else await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+      } catch { /* a browser, or a phone that refuses: nothing was turned */ }
+    })();
+  }, []);
+  const setFullScreen = useCallback((on: boolean) => {
+    fullRef.current = on;
+    setFull(on);
+    if (!on) { upright(); return; }
+    // Where turning is not possible (a browser), full screen still hides the controls and fits the picture.
+    void (async () => { try { await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE); } catch { /* stays as it is */ } })();
+  }, [upright]);
+  useEffect(() => () => { if (fullRef.current) { fullRef.current = false; upright(); } }, [upright]);
+  // Android's back button leaves full screen first.
+  useEffect(() => {
+    if (!full) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { setFullScreen(false); return true; });
+    return () => sub.remove();
+  }, [full, setFullScreen]);
 
   // Single pictures are big: slower when they travel through our relay.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -589,7 +622,10 @@ export default function PcRescueScreen() {
   ]);
 
   const ready = Boolean(sessionId);
-  const notice = problem?.message ?? (!live ? viewProblem?.message : undefined)
+  // Locked with the button on the box: the picture area says it, once.
+  const lockedView = !live && connected && viewProblem?.code === "KVM_LOCKED";
+  const notice = (problem && !(lockedView && problem.code === "KVM_LOCKED") ? problem.message : undefined)
+    ?? (!live && !lockedView ? viewProblem?.message : undefined)
     ?? (power?.doing === "restart" ? "Restarting the PC. This can take two minutes." : undefined)
     ?? (live && videoOver && !videoOn ? "This month's live video through our servers is used up. The picture updates more slowly." : undefined);
   const key = (label: string, onPress: () => void, on = false, id = label) => (
@@ -626,8 +662,11 @@ export default function PcRescueScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
-      <View style={styles.header}>
+    <View style={full
+      ? { flex: 1, backgroundColor: "#000", paddingLeft: insets.left, paddingRight: insets.right + 60 }
+      : { flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
+      {full ? <StatusBar hidden /> : null}
+      {full ? null : <View style={styles.header}>
         <AppBackButton onPress={() => router.back()} />
         <Text style={[styles.title, { color: c.textPrimary }]} numberOfLines={1}>
           {shared ? sharedName || "Shared PC" : direct ? sharedName || "My PC" : activeDevice ? activeDevice.alias || activeDevice.name : "My PCs"}
@@ -642,9 +681,9 @@ export default function PcRescueScreen() {
           style={[styles.control, { backgroundColor: wantControl ? "#b3261e" : "#2a3fd0", opacity: connected ? 1 : 0.45 }]}>
           <Text style={styles.controlText}>{wantControl ? "Stop control" : "Control"}</Text>
         </Pressable>
-      </View>
+      </View>}
 
-      {powerOpen ? (
+      {powerOpen && !full ? (
         <View style={styles.power}>
           <Text style={[styles.body, { color: c.textPrimary }]}>{!power ? "Checking the PC…" : power.pc === "on" ? "The PC is on." : power.pc === "off" ? "The PC is off or asleep." : "The box can't see whether the PC is on."}</Text>
           <View style={styles.pick}>
@@ -658,13 +697,13 @@ export default function PcRescueScreen() {
         </View>
       ) : null}
 
-      {direct ? (
+      {direct && !full ? (
         <Text accessibilityRole="text" style={{ color: c.textMuted, fontSize: 15, paddingHorizontal: 16, paddingBottom: 8 }}>
           {connected ? "Connected directly to the box, no internet" : directProblem || "Connecting directly to the box…"}
         </Text>
       ) : null}
 
-      {!shared && !direct && devices.length > 1 ? (
+      {!full && !shared && !direct && devices.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.row}>
           {devices.map((d) => (
             <Pressable key={d.id} accessibilityRole="button" onPress={() => { if (d.id !== deviceId) selectDevice(d).catch(() => {}); }}
@@ -675,31 +714,47 @@ export default function PcRescueScreen() {
         </ScrollView>
       ) : null}
 
-      <View style={styles.screen}>
+      <View style={full ? styles.fullScreen : styles.screen}>
         {html ? (
           <WebView ref={web} key={frameUrl} source={{ html }} onLoadEnd={() => setPageReady(true)} allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} originWhitelist={["*"]} style={{ flex: 1, backgroundColor: "#000" }}
             scrollEnabled={false} javaScriptEnabled domStorageEnabled={false} onMessage={onMessage} />
         ) : null}
         {!live ? (
-          <View style={[styles.overlay, viewProblem?.code === "KVM_LOCKED" && { backgroundColor: "#000" }]} pointerEvents="none">
-            {connected && viewProblem?.code !== "KVM_LOCKED" ? <ActivityIndicator color="#fff" /> : null}
-            <Text style={styles.overlayText}>{connected && viewProblem?.code === "KVM_LOCKED" ? "Locked at the box" : connected ? "Waiting for the PC's picture…" : shared || direct ? "Connecting to the box…" : "Choose a PC's Yaver box to connect."}</Text>
+          <View style={[styles.overlay, lockedView && { backgroundColor: "#000" }]} pointerEvents="none">
+            {connected && !lockedView ? <ActivityIndicator color="#fff" /> : null}
+            <Text accessibilityLiveRegion="polite" style={styles.overlayText}>{lockedView ? BOX_LOCKED_TEXT : connected ? "Waiting for the PC's picture…" : shared || direct ? "Connecting to the box…" : "Choose a PC's Yaver box to connect."}</Text>
           </View>
         ) : null}
       </View>
 
-      {notice ? <Text accessibilityLiveRegion="polite" style={[styles.notice, { color: c.textPrimary }]}>{notice}</Text> : null}
+      {full ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Leave full screen" onPress={() => setFullScreen(false)} hitSlop={8}
+          style={[styles.leave, { right: insets.right + 6, top: insets.top + 8 }]}>
+          <Text style={styles.leaveText}>✕</Text>
+        </Pressable>
+      ) : null}
 
-      <View style={[styles.tabs, { borderColor: c.border }]} accessibilityRole="tablist">
+      {notice ? <Text accessibilityLiveRegion="polite" style={[styles.notice, { color: full ? "#fff" : c.textPrimary }, full && { paddingBottom: insets.bottom + 8 }]}>{notice}</Text> : null}
+
+      {full ? null : (
+        <View style={styles.under}>
+          <Pressable accessibilityRole="button" disabled={!html} accessibilityState={{ disabled: !html }} onPress={() => setFullScreen(true)} hitSlop={6}
+            style={[styles.plain, { alignSelf: "auto", opacity: html ? 1 : 0.45 }]}>
+            <Text style={{ color: c.textPrimary, fontSize: 16, textDecorationLine: "underline" }}>Full screen</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {full ? null : <View style={[styles.tabs, { borderColor: c.border }]} accessibilityRole="tablist">
         {PANELS.map((p) => (
           <Pressable key={p.id} accessibilityRole="tab" accessibilityState={{ selected: panel === p.id }} onPress={() => setPanel(p.id)}
             style={[styles.tab, { borderBottomColor: panel === p.id ? "#2a3fd0" : "transparent" }]}>
             <Text style={{ fontSize: 16, fontWeight: panel === p.id ? "700" : "500", color: panel === p.id ? c.textPrimary : c.textMuted }}>{p.label}</Text>
           </Pressable>
         ))}
-      </View>
+      </View>}
 
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }}
+      {full ? null : <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}>
         {!wantControl && connected ? (
           <Text style={[styles.hint, { color: c.textMuted }]}>You're only watching. Tap Control to use this PC.</Text>
@@ -811,7 +866,7 @@ export default function PcRescueScreen() {
             {plain("I'm already in a menu", () => setInMenu(true))}
           </View>
         )) : null}
-      </ScrollView>
+      </ScrollView>}
     </View>
   );
 }
@@ -825,6 +880,11 @@ const styles = StyleSheet.create({
   row: { gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
   power: { paddingHorizontal: 12, paddingBottom: 10, gap: 8 },
   screen: { width: "100%", aspectRatio: 16 / 9, maxHeight: "55%", backgroundColor: "#000" },
+  fullScreen: { flex: 1, backgroundColor: "#000" },
+  // Beside the picture, never on it: a button on the picture would cover a corner of the PC's screen.
+  leave: { position: "absolute", width: 48, height: 48, borderRadius: 10, borderWidth: 1, borderColor: "#fff", alignItems: "center", justifyContent: "center" },
+  leaveText: { color: "#fff", fontSize: 22, fontWeight: "700" },
+  under: { flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 14 },
   overlay: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", gap: 10, padding: 20 },
   overlayText: { color: "#fff", fontSize: 16, textAlign: "center" },
   notice: { fontSize: 15, lineHeight: 21, paddingHorizontal: 14, paddingTop: 10 },

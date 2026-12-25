@@ -56,3 +56,23 @@ export function networkSummary(v: BoxNetworkView): string {
   if (v.using === "none") return v.hotspot.active ? "No internet. The box's own Wi-Fi is on." : "No internet.";
   return v.online ? `Online by ${by}` : `Connected by ${by}, but without internet`;
 }
+
+export interface NetworkLine { title: string; end: string; text?: string }
+/** How the box is online now and where the PC's internet comes from, as rows.
+ *  Only what the box reports: it does not count data and does not report its
+ *  power supply, so neither is shown. */
+export function networkLines(v: BoxNetworkView): NetworkLine[] {
+  const by = { cable: "Network cable", wifi: "Wi-Fi", sim: "SIM", none: "Nothing" }[v.using];
+  const wifiName = v.using === "wifi" ? v.wifi.find((w) => w.current && !w.ssid.startsWith("Yaver-"))?.ssid : undefined;
+  const sim = v.links.find((l) => l.kind === "sim");
+  const pcText = !v.pcPort.connected
+    ? (v.pcPort.present ? "No cable from the box to the PC is in use" : "The box has no free network port for the PC")
+    : !v.online ? "The box has no internet now, so the PC has none"
+      : v.using === "sim" ? "The PC's downloads and updates use your SIM data" : undefined;
+  return [
+    { title: "Online by", end: by, text: v.using === "none" ? (v.hotspot.active ? "The box's own Wi-Fi is on" : undefined) : wifiName },
+    { title: "Internet", end: v.online ? "Works" : "No internet" },
+    { title: "SIM", end: sim ? (sim.state === "connected" ? "Ready" : "Plugged in") : "None", text: sim ? undefined : "Optional: plug in a USB SIM stick" },
+    { title: "The PC's internet", end: v.pcPort.connected ? "From the box" : "Not from the box", text: pcText },
+  ];
+}

@@ -101,11 +101,26 @@ export type ControlProblem = { code: string; message: string; retry: boolean };
  *  screen shows its row under this same name, so the two cannot drift. */
 export const POWER_SETUP_ROW = "Turning the PC on";
 
+/** The button on the side of the box locks it. Only that button unlocks it
+ *  (desktop/agent/box_lock.go), so no screen offers an unlock. */
+export const BOX_LOCKED_TEXT = "The box is locked with its button. Nobody can see or control the PC until it is unlocked at the box.";
+/** Short form for a small tile. */
+export const BOX_LOCKED_SHORT = "Locked with its button";
+
+/** Does this answer of the box say it is locked? True for GET /kvm/status
+ *  ({locked:true}, also inside its 503 answer) and for any refusal that carries
+ *  KVM_LOCKED. Anything else, also no answer at all, is "not known to be locked". */
+export function boxSaysLocked(body: unknown): boolean {
+  const b = (body && typeof body === "object" ? body : {}) as { locked?: unknown; code?: unknown; error?: unknown };
+  if (b.locked === true) return true;
+  return /\bKVM_LOCKED\b/.test(`${typeof b.code === "string" ? b.code : ""} ${typeof b.error === "string" ? b.error : ""}`);
+}
+
 const PROBLEMS: Record<string, { message: string; retry: boolean }> = {
   KVM_TAKEN_OVER: { message: "Another device controls this PC now.", retry: false },
   KVM_LOCAL_ARM_REQUIRED: { message: "Press the button on the USB stick to allow control for 60 seconds, or hold it for 3 seconds to always allow this box.", retry: true },
   KVM_OFF: { message: "Remote control is switched off. Press the button on the USB stick to switch it on.", retry: true },
-  KVM_LOCKED: { message: "The box is locked. Hold the button on its side for 2 seconds to unlock it.", retry: true },
+  KVM_LOCKED: { message: BOX_LOCKED_TEXT, retry: true },
   KVM_USB_NOT_READY: { message: "Waiting for the PC to see the USB stick. Is the PC starting?", retry: true },
   KVM_LEASE_REQUIRED: { message: "Reconnecting to the PC…", retry: true },
   KVM_NOT_PAIRED: { message: "This box has no USB stick yet. You can still watch the screen.", retry: false },

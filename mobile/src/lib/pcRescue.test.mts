@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { KEYS, PC_MAKES, POWER_SETUP_ROW, RESTART_CHORD, START_KEYS, START_MS, chord, controlProblem, moveAction, pointerAction, startKey } from "./pcRescue.ts";
+import { KEYS, PC_MAKES, POWER_SETUP_ROW, RESTART_CHORD, START_KEYS, START_MS, BOX_LOCKED_SHORT, BOX_LOCKED_TEXT, boxSaysLocked, chord, controlProblem, moveAction, pointerAction, startKey } from "./pcRescue.ts";
 
 test("every key the phone offers exists in the stick firmware", () => {
   const fw = fs.readFileSync(new URL("../../../hardware/yaver-physical-kvm/firmware/src/main.cpp", import.meta.url), "utf8");
@@ -51,7 +51,7 @@ test("a second controller stops retries, a restarting PC does not", () => {
   assert.equal(controlProblem(null).code, "KVM_UNREACHABLE");
   // Locked with the button on the box: say so, and go on by itself after the unlock.
   const locked = controlProblem({ code: "KVM_LOCKED", error: "KVM_LOCKED: the box is locked" });
-  assert.ok(locked.retry && locked.message.includes("on its side"));
+  assert.ok(locked.retry && locked.message.includes("unlocked at the box"));
 });
 
 test("trust covers input only, never pairing or firmware updates", () => {
@@ -86,4 +86,26 @@ test("what the box types and reads fails with its own words", () => {
   for (const code of ["KVM_RUN_BUSY", "KVM_RUN_STOPPED", "KVM_READ_FAILED", "KVM_READ_UNAVAILABLE", "KVM_RECIPE_UNKNOWN"]) {
     assert.notEqual(controlProblem({ code }).message, controlProblem(null).message, code);
   }
+});
+
+test("a box locked with its button says so, never a connection error", () => {
+  const sentence = "The box is locked with its button. Nobody can see or control the PC until it is unlocked at the box.";
+  assert.equal(BOX_LOCKED_TEXT, sentence);
+  // What the box really answers (desktop/agent/box_lock.go, physical_kvm.go handlePhysicalKVMView).
+  const refused = { ok: false, code: "KVM_LOCKED", error: "KVM_LOCKED: the box is locked; hold the button on its side for 2 seconds to unlock it" };
+  assert.equal(controlProblem(refused).message, sentence);
+  assert.notEqual(controlProblem(refused).message, controlProblem(null).message);
+  assert.equal(controlProblem(refused).retry, true); // it opens by itself once the box is unlocked
+  assert.doesNotMatch(`${BOX_LOCKED_TEXT} ${BOX_LOCKED_SHORT}`, /\b(KVM|lease|token|agent|runner|session)\b/i);
+});
+
+test("the lock is read from the box's own answer only", () => {
+  assert.equal(boxSaysLocked({ ok: true, locked: true, ready: false }), true); // GET /kvm/status
+  assert.equal(boxSaysLocked({ ok: false, code: "KVM_NOT_READY", locked: true }), true); // its 503 answer
+  assert.equal(boxSaysLocked({ ok: false, code: "KVM_LOCKED", error: "KVM_LOCKED: the box is locked" }), true);
+  assert.equal(boxSaysLocked({ ok: false, code: "KVM_FAILED", error: "bridge 423 KVM_LOCKED: x" }), true);
+  assert.equal(boxSaysLocked({ ok: true, locked: false }), false);
+  assert.equal(boxSaysLocked({ ok: true, locked: "true" }), false);
+  assert.equal(boxSaysLocked({ ok: false, code: "KVM_LOCKED_OUT" }), false);
+  for (const nothing of [null, undefined, "", "KVM_LOCKED", 7, []]) assert.equal(boxSaysLocked(nothing), false);
 });

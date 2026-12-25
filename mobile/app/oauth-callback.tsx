@@ -19,8 +19,8 @@ import { BLUE } from "../src/components/HomeKit";
 // listener never fired. So this screen now does the work itself:
 //
 //   • If `?token=…` is present → call login(token) and go to "/".
-//   • If `?linked=1&linkedProvider=…` is present → forward to
-//     Settings so the existing focus-effect can re-fetch identities.
+//   • If `?linked=1&linkedProvider=…` is present → go to the account
+//     screen (/me).
 //
 // Either form gets handled here, regardless of whether other
 // screens are mounted. This is the canonical handler.
@@ -91,17 +91,10 @@ export default function OAuthCallbackScreen() {
       }
 
       if (intent === "link" || linkedProvider) {
-        const target = {
-          pathname: "/(tabs)/settings",
-          params: { linkedProvider: linkedProvider || "" },
-        };
-        setTimeout(() => {
-          try {
-            router.replace(target as any);
-          } catch {
-            router.replace("/(tabs)/settings");
-          }
-        }, 200);
+        // A sign-in that was added to the account comes back here. The old
+        // settings screen is not part of the box app (src/lib/appRoutes.ts
+        // sends it to Home), so the account screen is where this ends.
+        setTimeout(() => router.replace("/me"), 200);
         return;
       }
 

@@ -5,6 +5,7 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import nacl from "./secureNacl";
 import type { BoxWay } from "./boxAccess";
+import { boxSaysLocked } from "./pcRescue";
 import {
   DirectBoxWay, fromBase64, rememberBox, syncKnownBoxes, toBase64,
   type DirectCrypto, type DirectOptions, type KnownBox, type ListedBox, type PhoneKey,
@@ -82,13 +83,21 @@ export async function directWay(userId: string, boxId: string, options: DirectOp
   return box ? new DirectBoxWay(box, await phoneKey(userId), phoneCrypto, { keepAliveMs: 60_000, ...options }) : null;
 }
 
-/** Which remembered boxes answer right now, each proving it is that box. */
-export async function boxesNearby(userId: string, boxes: KnownBox[]): Promise<Set<string>> {
+/** Which remembered boxes answer right now, each proving it is that box.
+ *  "locked" is filled with those that say they are locked with their button. */
+export async function boxesNearby(userId: string, boxes: KnownBox[], locked?: Set<string>): Promise<Set<string>> {
   if (!boxes.length) return new Set();
   const key = await phoneKey(userId);
   const found = await Promise.all(boxes.map(async (box) => {
     const way = new DirectBoxWay(box, key, phoneCrypto);
-    try { await way.open(); return box.id; } catch { return ""; } finally { way.close(); }
+    try {
+      await way.open();
+      if (locked) {
+        const said = await way.request("/kvm/status", {}, 4000).then((res) => res.json()).catch(() => null);
+        if (boxSaysLocked(said)) locked.add(box.id);
+      }
+      return box.id;
+    } catch { return ""; } finally { way.close(); }
   }));
   return new Set(found.filter(Boolean));
 }
