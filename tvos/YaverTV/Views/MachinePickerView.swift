@@ -117,7 +117,7 @@ struct MachinePickerView: View {
                                        selected: store.selectedBox?.id == d.deviceId,
                                        primary: store.primaryDeviceId == d.deviceId)
                         }
-                        .buttonStyle(.card)
+                        .pickerCardStyle()
                         .focused($focusedDeviceID, equals: d.deviceId)
                         .disabled(connecting != nil || removing != nil)
                         .contextMenu {
@@ -380,5 +380,16 @@ private struct MachineRow: View {
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(color.opacity(0.2), in: Capsule())
             .foregroundStyle(color)
+    }
+}
+
+// The card style exists only on tvOS; visionOS shares this file and uses a plain button.
+private extension View {
+    @ViewBuilder func pickerCardStyle() -> some View {
+        #if os(tvOS)
+        self.buttonStyle(.card)
+        #else
+        self.buttonStyle(.plain)
+        #endif
     }
 }
