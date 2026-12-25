@@ -102,7 +102,16 @@ class OpsClient(
                         return HttpResult(bytes, resp.code)
                     }
                     val errMessage = runCatching {
-                        JSONObject(String(bytes)).optString("error").ifEmpty { null }
+                        val o = JSONObject(String(bytes))
+                        val error = o.optString("error")
+                        // A box puts its reason in `code` (KVM_...); keep it in
+                        // the text so the screen can name the reason.
+                        val code = o.optString("code")
+                        when {
+                            error.isEmpty() -> code.ifEmpty { null }
+                            code.startsWith("KVM_") && !error.contains(code) -> "$code: $error"
+                            else -> error
+                        }
                     }.getOrNull()
                     if (errMessage != null) {
                         val deny = endpoint.relay && FailureSignals.isRelayCredentialDeny(errMessage)
@@ -561,6 +570,13 @@ class OpsClient(
     suspend fun droidFrame(): ByteArray? = withContext(Dispatchers.IO) {
         val result = request("GET", "/droid/frame", null)
         if (result.status in 200..299 && result.body.isNotEmpty()) result.body else null
+    }
+
+    /** One request to a Yaver box's own routes (/kvm/..., desktop/agent/box_routes.go).
+     *  Throws AgentError whose text carries the box's KVM_ code on a refusal. */
+    suspend fun box(method: String, path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
+        val result = request(method, path, if (method == "GET") null else (body ?: JSONObject()))
+        bodyToJson(result.body) ?: JSONObject()
     }
 
     suspend fun captureFrame(): ByteArray? = withContext(Dispatchers.IO) {

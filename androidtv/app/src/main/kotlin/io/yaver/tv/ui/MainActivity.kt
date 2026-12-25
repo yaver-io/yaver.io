@@ -22,14 +22,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         TvColors.applyTheme(app.store.appearanceTheme.value)
+        // Box product (25.12.2026): sign in, then the PCs. The old SSH entry
+        // is out of the TV app.
         setContent {
-            androidx.compose.foundation.layout.Column {
-                androidx.compose.ui.viewinterop.AndroidView(factory = { context -> android.widget.Button(context).apply { text = "SSH panes · no Yaver sign-in"; setOnClickListener { context.startActivity(android.content.Intent(context, io.yaver.plainssh.PlainSSHActivity::class.java)) } } })
-
             Surface(modifier = Modifier.fillMaxSize()) {
                 YaverTvApp(store = app.store)
-            }
-
             }
         }
     }

@@ -28,21 +28,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import io.yaver.tv.AgentError
-import io.yaver.tv.BoxLifecycle
 import io.yaver.tv.MachineRegistry
 import io.yaver.tv.RegisteredDevice
 import io.yaver.tv.TvStore
 import kotlinx.coroutines.launch
 
 /**
- * MachinePickerScreen — the account's machines as a badge grid: Selected /
- * Primary (blue), Wake (orange), Online / LAN-only (green), Stale (yellow),
- * Offline (gray). Rows are live-sorted (fresh first, then name). Removal goes
- * through the hosting-correct route; Wake goes through BoxLifecycle. Mirrors
+ * MachinePickerScreen — the account's PCs (one Yaver box each), as a grid:
+ * Chosen (blue), Online (green), Same network only (orange), Offline (gray).
+ * With no PC chosen yet it is the home screen (isHome: no Back, Sign out
+ * here). Choosing a PC opens its screen. Mirrors
  * tvos/YaverTV/Views/MachinePickerView.swift.
+ *
+ * There is no Wake here: a box is woken by nobody, and the PC is turned on
+ * from the PC's screen, through its box.
  */
 @Composable
-fun MachinePickerScreen(store: TvStore, nav: NavHostController) {
+fun MachinePickerScreen(store: TvStore, nav: NavHostController, isHome: Boolean = false) {
     val scope = rememberCoroutineScope()
     val token by store.token.collectAsState()
     val devices by store.devices.collectAsState()
@@ -54,15 +56,13 @@ fun MachinePickerScreen(store: TvStore, nav: NavHostController) {
     var error by remember { mutableStateOf<String?>(null) }
     var removingId by remember { mutableStateOf<String?>(null) }
 
-    val lifecycle = remember { BoxLifecycle(scope) }
-
     suspend fun reload() {
         loading = true
         error = null
         try {
             store.refreshDevices()
         } catch (e: Throwable) {
-            error = e.message ?: "Couldn't load your machines."
+            error = e.message ?: "Couldn't load your PCs. Check this TV's internet."
         } finally {
             loading = false
         }
@@ -74,30 +74,18 @@ fun MachinePickerScreen(store: TvStore, nav: NavHostController) {
         modifier = Modifier.fillMaxSize().background(TvColors.Bg).padding(48.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                BackBar(title = "Devices", subtitle = "Choose where the TV connects", onBack = { nav.popBackStack() })
+                if (isHome) {
+                    Text("Your PCs", color = TvColors.TextPrimary, fontSize = 44.sp, fontWeight = FontWeight.Black)
+                    Text("Choose a PC to see its screen.", color = TvColors.TextSecondary, fontSize = 18.sp)
+                } else {
+                    BackBar(title = "Your PCs", subtitle = "Choose a PC to see its screen.", onBack = { nav.popBackStack() })
+                }
             }
             TvTextButton(label = "Refresh", onClick = { scope.launch { reload() } })
-            if (settings?.primaryDeviceId != null && (devices.size + boxes.size) > 1) {
-                TvTextButton(
-                    label = if (settings?.showWorkerDevices == true) {
-                        "Hide workers · ${devices.count { it.deviceId != settings?.primaryDeviceId && it.isOnline }} ready"
-                    } else {
-                        "Show workers · ${devices.count { it.deviceId != settings?.primaryDeviceId && it.isOnline }}/${devices.count { it.deviceId != settings?.primaryDeviceId }} ready"
-                    },
-                    onClick = {
-                        scope.launch {
-                            MachineRegistry.writeSetting(
-                                token,
-                                org.json.JSONObject().put("showWorkerDevices", settings?.showWorkerDevices != true),
-                            )
-                            reload()
-                        }
-                    },
-                )
-            }
-            TvTextButton(label = "Type an address", onClick = { nav.navigate(Routes.ADD_BOX) })
+            TvTextButton(label = "Type the box's address", onClick = { nav.navigate(Routes.ADD_BOX) })
+            if (isHome) TvTextButton(label = "Sign out", danger = true, onClick = { store.signOut() })
         }
 
         error?.let { ErrorPanel(message = it, onRetry = { scope.launch { reload() } }) }
@@ -112,13 +100,11 @@ fun MachinePickerScreen(store: TvStore, nav: NavHostController) {
                 )
             }
         }
-        val rows = if (settings?.primaryDeviceId != null && settings?.showWorkerDevices != true) {
-            allRows.filter { it.deviceId == settings?.primaryDeviceId }
-        } else allRows
+        val rows = allRows
 
         if (!loading && rows.isEmpty()) {
             Text(
-                "No machines yet — run `yaver serve` signed in as you on a computer, then it appears here.",
+                "No box on your account yet. Add a box with the Yaver app on your phone. It shows up here.",
                 color = TvColors.TextSecondary,
                 fontSize = 19.sp,
             )
@@ -130,18 +116,16 @@ fun MachinePickerScreen(store: TvStore, nav: NavHostController) {
             verticalArrangement = Arrangement.spacedBy(20.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            items(rows.sortedWith(compareByDescending<RegisteredDevice> { it.isManaged }.thenBy { it.name.lowercase() })) { device ->
+            items(rows.sortedWith(compareByDescending<RegisteredDevice> { it.isOnline }.thenBy { it.name.lowercase() })) { device ->
                 MachineCard(
                     device = device,
                     isSelected = device.deviceId == selectedBox?.id,
-                    isPrimary = device.deviceId == settings?.primaryDeviceId,
                     onSelect = {
                         store.selectBox(device.toBox(settings?.relayUrl, settings?.relayPassword))
-                    },
-                    onWake = {
-                        val box = device.toBox(settings?.relayUrl, settings?.relayPassword)
-                        lifecycle.refreshReachability(box)
-                        lifecycle.wake(box, token)
+                        // From the list as home, the home screen turns into
+                        // this PC by itself; from "Other PCs", go back to it.
+                        if (!isHome) nav.popBackStack()
+                        nav.navigate(Routes.PC)
                     },
                     onRemove = {
                         scope.launch {
@@ -154,7 +138,7 @@ fun MachinePickerScreen(store: TvStore, nav: NavHostController) {
                                 }
                                 store.removeBox(device.deviceId)
                             } catch (e: Throwable) {
-                                error = (e as? AgentError)?.message ?: (e.message ?: "Couldn't remove this machine.")
+                                error = (e as? AgentError)?.message ?: (e.message ?: "Couldn't remove this box.")
                             } finally {
                                 removingId = null
                             }
@@ -170,9 +154,7 @@ fun MachinePickerScreen(store: TvStore, nav: NavHostController) {
 private fun MachineCard(
     device: RegisteredDevice,
     isSelected: Boolean,
-    isPrimary: Boolean,
     onSelect: () -> Unit,
-    onWake: () -> Unit,
     onRemove: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -180,14 +162,11 @@ private fun MachineCard(
 
     val online = device.controlPlaneState?.let { it != "offline" }
         ?: (device.isOnline && (device.lastHeartbeat?.let { now - it < 15 * 60 * 1000 } ?: true))
-    val wakeable = device.isManaged
-
     val badge: Pair<String, Color> = when {
-        isSelected || isPrimary -> "Selected" to TvColors.Blue
-        device.needsAuth || device.controlPlaneState == "needs-auth" -> "Sign in" to TvColors.Orange
-        !online && wakeable -> "Wake" to TvColors.Orange
-        online && device.relayConnected == false -> "LAN only" to TvColors.Orange
-        online -> "Reporting" to TvColors.Green
+        isSelected -> "Chosen" to TvColors.Blue
+        device.needsAuth || device.controlPlaneState == "needs-auth" -> "Signed out" to TvColors.Orange
+        online && device.relayConnected == false -> "Same network only" to TvColors.Orange
+        online -> "Online" to TvColors.Green
         else -> "Offline" to TvColors.TextMuted
     }
 
@@ -205,21 +184,15 @@ private fun MachineCard(
             }
         }
         StatusChip(badge.first, badge.second)
+        // The box's platform is the box's, not the PC's, so it is not shown.
         Text(
-            listOfNotNull(
-                device.platform,
-                device.agentVersion?.let { "v$it" },
-                if (device.isManaged) "managed" else null,
-            ).joinToString(" · "),
+            device.agentVersion?.let { "Box $it" } ?: "Yaver box",
             color = TvColors.TextSecondary,
             fontSize = 15.sp,
             maxLines = 1,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TvTextButton(label = "Connect", onClick = onSelect)
-            if (wakeable && !online) {
-                TvTextButton(label = "Wake", onClick = onWake)
-            }
+            TvTextButton(label = "Show screen", onClick = onSelect)
             TvTextButton(label = "Remove", danger = true, onClick = onRemove)
         }
     }

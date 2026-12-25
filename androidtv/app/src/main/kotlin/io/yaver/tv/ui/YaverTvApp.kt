@@ -20,6 +20,7 @@ object Routes {
     const val SIGN_IN = "signin"
     const val DASHBOARD = "dashboard"
     const val MACHINES = "machines"
+    const val PC = "pc"
     const val ADD_BOX = "addbox"
     const val UPDATE_AGENT = "update"
     const val SETTINGS = "settings"
@@ -86,6 +87,10 @@ fun YaverTvApp(store: TvStore) {
         composable(Routes.SIGN_IN) { SignInScreen(store = store) }
         composable(Routes.DASHBOARD) { DashboardScreen(store = store, nav = nav) }
         composable(Routes.MACHINES) { MachinePickerScreen(store = store, nav = nav) }
+        // The PC behind the box: picture, keys, power (box product, 25.12.2026).
+        composable(Routes.PC) { PcScreen(store = store, nav = nav) }
+        // Chat, Vibing, Studio, SSH, Settings and the old update screen below
+        // are no longer reachable from the home screen; kept until removed.
         composable(Routes.ADD_BOX) { AddBoxScreen(store = store, nav = nav) }
         composable(Routes.UPDATE_AGENT) { UpdateAgentScreen(store = store, nav = nav) }
         composable(Routes.SETTINGS) { SettingsScreen(store = store, nav = nav) }

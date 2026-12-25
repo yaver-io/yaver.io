@@ -32,15 +32,14 @@ import io.yaver.tv.TvStore
 fun AddBoxScreen(store: TvStore, nav: NavHostController) {
     var name by remember { mutableStateOf("") }
     var host by remember { mutableStateOf("") }
-    var machineId by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier.fillMaxSize().background(TvColors.Bg).padding(48.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
-        BackBar(title = "Type an address", subtitle = "Connect directly over the LAN", onBack = { nav.popBackStack() })
+        BackBar(title = "Type the box's address", subtitle = "A box on the same network as this TV", onBack = { nav.popBackStack() })
         Text(
-            "A machine appears here once it's running `yaver serve` signed in as you. Type its LAN host or IP.",
+            "A box added with the Yaver app on your phone shows up in Your PCs by itself. Type an address only for a box on this network that the list does not show.",
             color = TvColors.TextSecondary,
             fontSize = 18.sp,
         )
@@ -49,21 +48,14 @@ fun AddBoxScreen(store: TvStore, nav: NavHostController) {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Name") },
+                label = { Text("Name (e.g. Office PC)") },
                 singleLine = true,
                 colors = fieldColors(),
             )
             OutlinedTextField(
                 value = host,
                 onValueChange = { host = it },
-                label = { Text("LAN host or IP") },
-                singleLine = true,
-                colors = fieldColors(),
-            )
-            OutlinedTextField(
-                value = machineId,
-                onValueChange = { machineId = it },
-                label = { Text("Machine ID (optional — enables Wake)") },
+                label = { Text("Box address on this network (e.g. 192.168.1.20)") },
                 singleLine = true,
                 colors = fieldColors(),
             )
@@ -74,7 +66,7 @@ fun AddBoxScreen(store: TvStore, nav: NavHostController) {
                 label = "Save",
                 onClick = {
                     if (host.isNotBlank()) {
-                        store.addBox(name, host, machineId.ifBlank { null })
+                        store.addBox(name, host, null)
                         nav.popBackStack()
                     }
                 },
