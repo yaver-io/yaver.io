@@ -83,3 +83,10 @@ func boxOnly(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// serveOldTaskListener says whether the old product's QUIC task listener may
+// start. Never on a box: it accepts task_create, which is the old coding
+// agent by another door, and boxOnly guards only the HTTP server.
+func serveOldTaskListener(switchedOff bool) bool {
+	return !switchedOff && !isYaverBox()
+}

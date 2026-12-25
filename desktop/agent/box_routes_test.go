@@ -165,3 +165,17 @@ func TestOutsideABoxNothingChanges(t *testing.T) {
 		t.Errorf("the owner's GET /tasks = %d outside a box, want 200", status)
 	}
 }
+
+func TestBoxDoesNotStartTheOldTaskListener(t *testing.T) {
+	t.Setenv("YAVER_BOX", "1")
+	if serveOldTaskListener(false) {
+		t.Fatal("a box must not start the old task listener")
+	}
+	t.Setenv("YAVER_BOX", "")
+	if !serveOldTaskListener(false) {
+		t.Fatal("outside a box the listener starts as before")
+	}
+	if serveOldTaskListener(true) {
+		t.Fatal("switched off must stay off")
+	}
+}

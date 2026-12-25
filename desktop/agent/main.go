@@ -4106,7 +4106,12 @@ func runServe(args []string) {
 	}()
 
 	// Start QUIC server (legacy, can be disabled)
-	if !*noQUIC {
+	if !serveOldTaskListener(*noQUIC) && isYaverBox() {
+		// Say so, and stop the heartbeat publishing an address nothing listens on.
+		markQUICUnavailable(*quicPort, errors.New("not started on a box"))
+		log.Printf("[box] old task listener on port %d not started: a box serves only box routes", *quicPort)
+	}
+	if serveOldTaskListener(*noQUIC) {
 		quicServer := NewQUICServer(*quicPort, cfg.AuthToken, hostname, taskMgr, WithQUICPlacementBackend(cfg.ConvexSiteURL, cfg.DeviceID))
 		go func() {
 			if err := quicServer.Start(ctx); err != nil {
