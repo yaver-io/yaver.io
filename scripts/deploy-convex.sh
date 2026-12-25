@@ -8,6 +8,8 @@ set -eo pipefail
 #   1. CONVEX_DEPLOY_KEY_3 / _2 / CONVEX_DEPLOY_KEY env var (CI path; GitHub
 #      Actions sets this from the repo secret, and local devs export it or use
 #      a gitignored env file)
+#   2. the Convex CLI sign-in on this machine (~/.convex/config.json), pinned
+#      to the production deployment named below
 #
 # `yaver vault` is deliberately not consulted: a v2 vault is master-key
 # encrypted and unrecoverable if that key is lost, and the call swallowed its
@@ -37,12 +39,26 @@ elif [ -n "${CONVEX_DEPLOY_KEY_2:-}" ]; then
   export CONVEX_DEPLOY_KEY="$CONVEX_DEPLOY_KEY_2"
 fi
 
-if [ -z "${CONVEX_DEPLOY_KEY:-}" ]; then
+# 2. No deploy key: the Convex CLI sign-in on this machine (`npx convex login`,
+#    stored by the CLI in ~/.convex/config.json). The deployment is named here,
+#    never guessed, so the sign-in can only reach Yaver's production backend.
+#    A deploy that says "no key" while a working sign-in sits on the machine is
+#    a false stop.
+CONVEX_CLI_LOGIN=0
+if [ -z "${CONVEX_DEPLOY_KEY:-}" ] && [ -s "$HOME/.convex/config.json" ] \
+   && grep -q '"accessToken"' "$HOME/.convex/config.json"; then
+  export CONVEX_DEPLOYMENT="prod:perceptive-minnow-557"
+  CONVEX_CLI_LOGIN=1
+  echo "No deploy key set: using this machine's Convex CLI sign-in for $CONVEX_DEPLOYMENT."
+fi
+
+if [ -z "${CONVEX_DEPLOY_KEY:-}" ] && [ "$CONVEX_CLI_LOGIN" != 1 ]; then
   echo "ERROR: CONVEX_DEPLOY_KEY_3 / CONVEX_DEPLOY_KEY_2 / CONVEX_DEPLOY_KEY is not set." >&2
   echo >&2
   echo "Pick one:" >&2
   echo "  1. CONVEX_DEPLOY_KEY_3=<key> ./deploy/deploy.sh backend" >&2
   echo "  2. add it to a gitignored env file you source before running this" >&2
+  echo "  3. sign in once with: (cd backend && npx convex login)" >&2
   echo >&2
   echo '(`yaver vault` is deliberately NOT an option: the vault ships off in v1,' >&2
   echo " and a v2 vault is unrecoverable if its master key is lost, so no deploy" >&2
