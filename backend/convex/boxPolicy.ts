@@ -74,16 +74,30 @@ export function guestMayOpen(box: BoxRow | null | undefined, share: ShareRow | n
   return shareStands(box, share) && share!.status === "active" && sameId(share!.guestUserId, userId);
 }
 
+/** The guest's sign-in a ticket was made with, as it is now (null: gone). */
+export interface TicketSession { userId?: Ref | null; expiresAt: number }
+
+/** A ticket lives only as long as the sign-in that asked for it: when the
+ *  guest signs out, or the sign-in is revoked or expires, the ticket is dead
+ *  at the next check, not up to 12 hours later. A ticket that names no
+ *  sign-in (made before this rule) opens nothing. */
+export function ticketSessionLives(session: TicketSession | null | undefined, share: ShareRow | null | undefined, now: number): boolean {
+  return !!session && !!share && session.expiresAt >= now && sameId(session.userId, share.guestUserId);
+}
+
 /** Does this ticket open this box right now? */
 export function ticketOpens(args: {
   ticket: { deviceId: string; expiresAt: number } | null | undefined;
   deviceId: string;
   share: ShareRow | null | undefined;
   box: BoxRow | null | undefined;
+  /** The sessions row the ticket names, or null when it is gone or unnamed. */
+  session: TicketSession | null | undefined;
   now: number;
 }): boolean {
   const t = args.ticket;
   if (!t || !args.deviceId || t.deviceId !== args.deviceId || t.expiresAt < args.now) return false;
+  if (!ticketSessionLives(args.session, args.share, args.now)) return false;
   return shareStands(args.box, args.share) && args.share!.status === "active";
 }
 

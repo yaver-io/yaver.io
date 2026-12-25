@@ -16,7 +16,7 @@ const fail = (code: string): Fail => ({ ok: false, code });
 async function who(ctx: QueryCtx, tokenHash: string) {
   const session = await validateSessionInternal(ctx, tokenHash);
   if (!session) return null;
-  return { id: session.user._id, email: session.user.email.trim().toLowerCase(), name: session.user.fullName,
+  return { id: session.user._id, sessionId: session.sessionId, email: session.user.email.trim().toLowerCase(), name: session.user.fullName,
     proven: session.user.emailVerified === true, full: !session.scope || session.scope === "full" };
 }
 async function activeBox(ctx: QueryCtx, deviceId: string) {
@@ -133,7 +133,8 @@ export const newTicket = internalMutation({
     for (const t of old) if (t.expiresAt < now) await ctx.db.delete(t._id);
     // A few phones and tablets at once, not an endless pile.
     for (const t of old.filter((t) => t.expiresAt >= now).sort((a, b) => b.expiresAt - a.expiresAt).slice(9)) await ctx.db.delete(t._id);
-    await ctx.db.insert("boxTickets", { hash: args.ticketHash, shareId: row._id, deviceId: args.deviceId, expiresAt: now + TICKET_MS });
+    // Tied to this sign-in: signing out ends the ticket (boxPolicy.ts, ticketSessionLives).
+    await ctx.db.insert("boxTickets", { hash: args.ticketHash, shareId: row._id, deviceId: args.deviceId, expiresAt: now + TICKET_MS, sessionId: me.sessionId });
     return { ok: true as const, expiresAt: now + TICKET_MS };
   },
 });
@@ -143,7 +144,8 @@ async function openTicket(ctx: QueryCtx, hash: string, deviceId: string) {
   if (!ticket) return null;
   const row = await ctx.db.get(ticket.shareId);
   const box = await activeBox(ctx, deviceId);
-  if (!row || !box || !ticketOpens({ ticket, deviceId, share: row, box, now: Date.now() })) return null;
+  const session = ticket.sessionId ? await ctx.db.get(ticket.sessionId) : null;
+  if (!row || !box || !ticketOpens({ ticket, deviceId, share: row, box, session, now: Date.now() })) return null;
   return { ownerUserId: row.ownerUserId, guestUserId: row.guestUserId };
 }
 

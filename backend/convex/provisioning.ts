@@ -38,6 +38,7 @@
 // exactly DPP's trust model.
 
 import { v } from "convex/values";
+import { mayRemintDevice, mayRevokeProvisioned } from "./ownership";
 import {
   mutation,
   query,
@@ -123,10 +124,13 @@ export const mintProvisionedDevice = mutation({
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
     if (existing) {
-      if (existing.status !== "minted") {
-        throw new Error(
-          `device ${args.deviceId} already ${existing.status}; re-flash (revoke) before re-minting`,
-        );
+      // Only the account that made the row may write new keys onto it, and
+      // only while nobody has claimed it. Before, any signed-in user could
+      // replace the keys of a device that was waiting for its buyer. One
+      // answer for "claimed", "somebody else's" and "made before makers
+      // were recorded": the id is not free.
+      if (!mayRemintDevice(existing, session.user._id)) {
+        throw new Error(`device id ${args.deviceId} is not available; use a new device id`);
       }
       await ctx.db.patch(existing._id, {
         publicKey: args.publicKey,
@@ -146,6 +150,7 @@ export const mintProvisionedDevice = mutation({
       productId: args.productId,
       model,
       status: "minted",
+      mintedByUserId: session.user._id,
       name: args.name,
       platform: args.platform,
       mintedAt: Date.now(),
@@ -328,10 +333,10 @@ export const revoke = mutation({
       .query("provisionedDevices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
       .unique();
-    if (!row) throw new Error("no provisioned device with this id");
-    if (row.ownerUserId && row.ownerUserId !== session.user._id) {
-      throw new Error("not the owner");
-    }
+    // The owner once it is claimed; before that only its maker. Before, any
+    // signed-in user could revoke a device nobody had claimed yet. Missing
+    // and foreign answer alike.
+    if (!row || !mayRevokeProvisioned(row, session.user._id)) throw new Error("no provisioned device with this id");
     await ctx.db.patch(row._id, { status: "revoked" });
     return { ok: true };
   },

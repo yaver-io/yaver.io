@@ -20,7 +20,7 @@ import {
   type LabelSignals,
 } from "./deviceLabels";
 import { activeDeviceRows, isActiveDeviceRow } from "./deviceRemoval";
-import { DEVICE_NOT_FOUND, ownedRow } from "./ownership";
+import { DEVICE_NOT_FOUND, mayReviveRemovedDevice, ownedRow } from "./ownership";
 import {
   deriveControlPlaneStatus,
   HEARTBEAT_STALE_MS,
@@ -657,6 +657,16 @@ export const registerDevice = mutation({
       // picker). Patches the existing row in place — no new
       // heartbeat backlog, one row per device always.
       const wasRemoved = existing.removed === true;
+      // A removed box comes back only through a sign-in made after the
+      // removal (ownership.ts). Removal deletes the sessions bound to the
+      // device id; a token not bound to it survived and could put the box
+      // back a second later.
+      if (wasRemoved) {
+        const sessionRow = await ctx.db.get(session.sessionId);
+        if (!mayReviveRemovedDevice(existing, sessionRow?.createdAt)) {
+          throw new Error("DEVICE_REMOVED: this device was removed from the account; sign in again on the device to add it back");
+        }
+      }
       await ctx.db.patch(existing._id, {
         name: args.name,
         platform: args.platform,

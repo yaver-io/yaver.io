@@ -54,3 +54,79 @@ test("password changes and OIDC adoption stay closed", () => {
   assert.ok(admin.includes("oidcSignInTarget({"));
   assert.ok(!admin.includes('provider: "oidc",\n        providerId,\n        fullName: args.name || byEmail.fullName'), "OIDC must not adopt an account by address");
 });
+
+// ── Round two ────────────────────────────────────────────────────────
+const fnBody = (file: string, name: string) => {
+  const s = src(file);
+  const from = s.indexOf(`export const ${name} = `);
+  assert.ok(from >= 0, `${name} is gone from ${file}`);
+  const next = s.indexOf("\nexport ", from + 10);
+  return s.slice(from, next < 0 ? undefined : next);
+};
+const route = (path: string) => {
+  const http = src("http.ts");
+  const from = http.indexOf(`path: "${path}"`);
+  assert.ok(from >= 0, `route ${path} is gone`);
+  return http.slice(from, http.indexOf("\nhttp.route({", from));
+};
+
+test("server-to-server routes fail closed", () => {
+  const http = src("http.ts");
+  const gate = http.slice(http.indexOf("async function requireServerSecret("), http.indexOf("async function createSessionToken("));
+  assert.ok(gate.includes("serverSecretGate({"));
+  assert.ok(!/if \(!expected\) return null/.test(gate), "a missing secret lets every caller through again");
+  assert.ok(gate.includes("503") && gate.includes("SERVER_SECRET_NOT_CONFIGURED"), "the refusal must name the missing setting");
+  for (const p of ["/auth/upsert-user", "/auth/oauth-link/complete", "/auth/create-session", "/auth/totp/check-user", "/auth/totp/create-pending"]) {
+    assert.ok(route(p).includes("requireServerSecret(request)"), `${p} lost its server secret check`);
+  }
+});
+
+test("relay routes answer only a proven relay, before they read the request", () => {
+  for (const p of ["/relay/validate", "/relay/resolve-sig"]) {
+    const r = route(p);
+    const at = r.indexOf(`relayCaller(ctx, request, "${p}")`);
+    assert.ok(at > 0, `${p} answers anybody again`);
+    assert.ok(at < r.indexOf("request.json()"), `${p} reads the request before it knows who asks`);
+  }
+  assert.ok(src("http.ts").includes("relayCallerGate({"));
+});
+
+test("short sign-in codes: guesses are counted and nothing is public", () => {
+  const code = src("deviceCode.ts");
+  assert.ok(!/export const \w+ = (mutation|query)\(/.test(code), "a device-code function is public again: it can be called with no limit");
+  assert.ok(!src("http.ts").includes("api.deviceCode."));
+  const approve = fnBody("deviceCode.ts", "authorizeDeviceCode");
+  assert.ok(approve.indexOf("guessBlocked(userRow, now, CODE_GUESS_LIMIT)") > 0 && approve.indexOf("guessBlocked(") < approve.indexOf('query("deviceCodes")'), "the limit must be checked before the lookup");
+  assert.ok(approve.includes("approveCodeVerdict(code, args.userId, now)") && approve.includes("countWrongGuess("));
+  assert.ok(!approve.includes("throw new Error"), "a thrown refusal is rolled back, so the wrong guess would not be counted");
+  const look = fnBody("deviceCode.ts", "lookUpDeviceCode");
+  assert.ok(look.indexOf("guessBlocked(") > 0 && look.indexOf("guessBlocked(") < look.indexOf('query("deviceCodes")'));
+  assert.ok(look.includes("codeIsVisible(code, now)") && look.includes("countWrongGuess("));
+  const info = route("/auth/device-code/info");
+  assert.ok(info.includes("internal.deviceCode.lookUpDeviceCode") && info.includes("clientIpFromRequest(request)"));
+  const authorize = route("/auth/device-code/authorize");
+  assert.ok(!authorize.includes("410") && !authorize.includes("409"), "expired and used must answer like unknown");
+  assert.ok(fnBody("deviceCode.ts", "createDeviceCode").includes("if (mayHintOwner("), "a stranger can fill a chosen user's phone with approval requests again");
+});
+
+test("pre-made devices, tickets, removed boxes, machines, export and mesh use their rules", () => {
+  const prov = src("provisioning.ts");
+  assert.ok(prov.includes("mayRemintDevice(existing, session.user._id)") && prov.includes("mayRevokeProvisioned(row, session.user._id)"));
+  assert.ok(prov.includes("mintedByUserId: session.user._id"), "a new row must record its maker");
+  assert.ok(!prov.includes('if (existing.status !== "minted")'), "the ad-hoc re-mint check came back");
+  const boxes = src("boxes.ts");
+  assert.ok(boxes.includes("sessionId: me.sessionId"), "a new ticket must name the sign-in that asked for it");
+  assert.ok(/ticketOpens\(\{[^}]*\bsession\b/.test(boxes), "the ticket check must be given the sign-in");
+  assert.ok(src("boxPolicy.ts").includes("if (!ticketSessionLives(args.session, args.share, args.now)) return false;"));
+  const register = fnBody("devices.ts", "registerDevice");
+  assert.ok(register.indexOf("mayReviveRemovedDevice(existing, sessionRow?.createdAt)") > 0 && register.indexOf("mayReviveRemovedDevice(") < register.indexOf("removed: false"));
+  assert.ok(route("/devices/register").includes('"device_removed"'), "the refusal must be named, not a server error");
+  const http = src("http.ts");
+  assert.ok(!http.includes('"Not your machine"') && !src("cloudMachines.ts").includes('"Not your machine"'), "a foreign machine is told apart from a missing one again");
+  assert.ok((http.match(/if \(!ownedRow\(machine, session\.userDocId\)\) return errorResponse\(MACHINE_NOT_FOUND, 404\);/g) ?? []).length >= 4);
+  const pause = fnBody("cloudLifecycle.ts", "pauseMachine");
+  assert.ok(pause.indexOf("isYaverManagedMachine(machine)") > 0 && pause.indexOf("isYaverManagedMachine(machine)") < pause.indexOf("HCLOUD_TOKEN"));
+  const exp = fnBody("admin.ts", "exportUserBundleById");
+  assert.ok(exp.includes("user: withoutSecrets(user)") && exp.includes("settings: withoutSecrets(settings)"));
+  assert.ok(src("mesh.ts").includes("mayAddMeshNode(own.length)"));
+});

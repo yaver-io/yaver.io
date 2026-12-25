@@ -1,4 +1,5 @@
 import { mutation, query, internalMutation, internalAction, internalQuery } from "./_generated/server";
+import { MACHINE_NOT_FOUND, ownedRow } from "./ownership";
 import { v } from "convex/values";
 import { api, internal } from "./_generated/api";
 import { isOwnerUserId } from "./ownerAllowlist";
@@ -3242,8 +3243,8 @@ export const setAutoPark = internalMutation({
   },
   handler: async (ctx, args) => {
     const machine = await ctx.db.get(args.machineId);
-    if (!machine) throw new Error("Machine not found");
-    if (String(machine.userId) !== String(args.userDocId)) throw new Error("Not your machine");
+    // Missing and foreign are one answer (ownership.ts).
+    if (!machine || !ownedRow(machine, args.userDocId)) throw new Error(MACHINE_NOT_FOUND);
     if (args.enabled === false) {
       throw new Error("Cloud Workspace auto-close is required to protect usage and compute costs");
     }

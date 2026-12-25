@@ -1,7 +1,27 @@
 import { v } from "convex/values";
-import { mutation, query, internalMutation, internalQuery, MutationCtx } from "./_generated/server";
+import { internalMutation, internalQuery, MutationCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
 import { randomHex, sha256Hex, validateSessionInternal } from "./auth";
+import {
+  afterWrongGuess, approveCodeVerdict, CODE_GUESS_LIMIT, CODE_GUESS_LIMIT_GLOBAL, CODE_GUESS_LIMIT_PER_ADDRESS,
+  codeIsVisible, guessBlocked, MAX_HINTED_CODES_PER_USER, mayHintOwner, type GuessCount,
+} from "./ownership";
+
+// Wrong guesses are counted in `rateLimits`, one row per caller. A mutation
+// that throws writes nothing, so every function here RETURNS its refusal:
+// a thrown "wrong code" would never be counted.
+const guessKeyUser = (userId: string) => `code-guess:user:${userId}`;
+const guessKeyAddress = (address: string) => `code-guess:addr:${address.slice(0, 64)}`;
+const GUESS_KEY_GLOBAL = "code-guess:global";
+
+async function guessRow(ctx: { db: any }, key: string): Promise<(GuessCount & { _id: any }) | null> {
+  return await ctx.db.query("rateLimits").withIndex("by_key", (q: any) => q.eq("key", key)).first();
+}
+async function countWrongGuess(ctx: MutationCtx, key: string, row: (GuessCount & { _id: any }) | null, now: number) {
+  const next = afterWrongGuess(row, now);
+  if (row) await ctx.db.patch(row._id, next);
+  else await ctx.db.insert("rateLimits", { key, ...next });
+}
 
 const DEVICE_CODE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 
@@ -26,7 +46,7 @@ function generateUserCode(): string {
  * Create a new device code for headless CLI auth.
  * Returns userCode (shown to user) and deviceCode (used by CLI to poll).
  */
-export const createDeviceCode = mutation({
+export const createDeviceCode = internalMutation({
   args: {
     machineName: v.optional(v.string()),
     platform: v.optional(v.string()),
@@ -84,7 +104,14 @@ export const createDeviceCode = mutation({
     if (args.ownerUserIdHint) {
       const normalized = ctx.db.normalizeId("users", args.ownerUserIdHint.trim());
       if (normalized && (await ctx.db.get(normalized))) {
-        ownerHintUserId = normalized;
+        // The hint comes from an unsigned request and puts an approval
+        // request on that user's phone. Only a few may wait at once, so a
+        // stranger cannot fill somebody's phone with them.
+        const waiting = await ctx.db
+          .query("deviceCodes")
+          .withIndex("by_ownerHint", (q) => q.eq("ownerHintUserId", normalized).eq("status", "pending"))
+          .take(MAX_HINTED_CODES_PER_USER + 20);
+        if (mayHintOwner(waiting.filter((row) => row.expiresAt > now).length)) ownerHintUserId = normalized;
       }
     }
 
@@ -176,7 +203,7 @@ export const lanApproveDeviceCode = internalMutation({
  * trust anchor as claimDeviceCode). Allow → authorize as the pending
  * approver; Deny → clear the pending window (the code stays usable).
  */
-export const lanConfirmDeviceCode = mutation({
+export const lanConfirmDeviceCode = internalMutation({
   args: {
     deviceCode: v.string(),
     allow: v.boolean(),
@@ -250,19 +277,38 @@ export const pendingApprovalsForUser = internalQuery({
   },
 });
 
-export const getDeviceCodeInfo = query({
-  args: { userCode: v.string() },
+/**
+ * Details of a waiting code, for the page where the owner types it. Called
+ * with no sign-in, so it is the place a stranger would guess codes: wrong
+ * guesses are counted per network address and for everybody together, and a
+ * blocked caller is refused BEFORE the lookup. An unknown code and an
+ * expired one are the same `found: false`.
+ * INTERNAL: only GET /auth/device-code/info reaches it, which supplies the
+ * address. It was a public query with no limit.
+ */
+export const lookUpDeviceCode = internalMutation({
+  args: { userCode: v.string(), address: v.string() },
   handler: async (ctx, args) => {
+    const now = Date.now();
+    const addressKey = guessKeyAddress(args.address);
+    const [addressRow, globalRow] = [await guessRow(ctx, addressKey), await guessRow(ctx, GUESS_KEY_GLOBAL)];
+    if (guessBlocked(addressRow, now, CODE_GUESS_LIMIT_PER_ADDRESS) || guessBlocked(globalRow, now, CODE_GUESS_LIMIT_GLOBAL)) {
+      return { found: false as const, blocked: true as const };
+    }
     const code = await ctx.db
       .query("deviceCodes")
       .withIndex("by_userCode", (q) => q.eq("userCode", args.userCode))
       .unique();
 
-    if (!code) {
-      return null;
+    if (!code || !codeIsVisible(code, now)) {
+      await countWrongGuess(ctx, addressKey, addressRow, now);
+      await countWrongGuess(ctx, GUESS_KEY_GLOBAL, globalRow, now);
+      return { found: false as const, blocked: false as const };
     }
 
     return {
+      found: true as const,
+      info: {
       userCode: code.userCode,
       status: code.status,
       machineName: code.machineName ?? null,
@@ -279,11 +325,12 @@ export const getDeviceCodeInfo = query({
       claimedAt: code.claimedAt ?? null,
       expiresAt: code.expiresAt,
       createdAt: code.createdAt,
+      },
     };
   },
 });
 
-export const getDeviceCodeEvent = query({
+export const getDeviceCodeEvent = internalQuery({
   args: { deviceCode: v.string() },
   handler: async (ctx, args) => {
     const code = await ctx.db
@@ -410,7 +457,7 @@ async function mintTokenForAuthorizedCode(
  * Poll for device code status. Called by CLI every 5 seconds.
  * Returns status and token (if authorized).
  */
-export const pollDeviceCode = mutation({
+export const pollDeviceCode = internalMutation({
   args: { deviceCode: v.string() },
   handler: async (ctx, args) => {
     const code = await ctx.db
@@ -463,48 +510,42 @@ export const authorizeDeviceCode = internalMutation({
     userId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    const now = Date.now();
+    // The caller's wrong guesses are checked BEFORE the lookup: a blocked
+    // caller gets the same answer for a right code and a wrong one.
+    const userKey = guessKeyUser(String(args.userId));
+    const userRow = await guessRow(ctx, userKey);
+    if (guessBlocked(userRow, now, CODE_GUESS_LIMIT)) return { ok: false as const, reason: "too_many" as const };
+
     const code = await ctx.db
       .query("deviceCodes")
       .withIndex("by_userCode", (q) => q.eq("userCode", args.userCode))
       .unique();
 
-    if (!code) {
-      throw new Error("INVALID_CODE");
+    // One rule decides (ownership.ts): unknown, expired and already used by
+    // somebody else are the same "none", and each counts as a wrong guess.
+    const verdict = approveCodeVerdict(code, args.userId, now);
+    if (!code || verdict === "none") {
+      await countWrongGuess(ctx, userKey, userRow, now);
+      return { ok: false as const, reason: "no_such_code" as const };
     }
-
-    if (code.status !== "pending") {
-      throw new Error("CODE_ALREADY_USED");
-    }
-
-    if (code.expiresAt < Date.now()) {
-      await ctx.db.patch(code._id, { status: "expired" });
-      throw new Error("CODE_EXPIRED");
-    }
-
-    const attempts = (code.authorizeAttempts ?? 0) + 1;
-    if (attempts > 8) {
-      await ctx.db.patch(code._id, {
-        authorizeAttempts: attempts,
-        lastAuthorizeAttemptAt: Date.now(),
-      });
-      throw new Error("TOO_MANY_ATTEMPTS");
-    }
+    if (verdict === "already_mine") return { ok: true as const, claimHandle: code.claimHandle ?? null };
 
     const claimHandle = randomHex(16);
     await ctx.db.patch(code._id, {
       status: "authorized",
       approvedUserId: args.userId,
-      approvedAt: Date.now(),
+      approvedAt: now,
       claimHandle,
-      authorizeAttempts: attempts,
-      lastAuthorizeAttemptAt: Date.now(),
+      authorizeAttempts: (code.authorizeAttempts ?? 0) + 1,
+      lastAuthorizeAttemptAt: now,
     });
 
-    return { ok: true, claimHandle };
+    return { ok: true as const, claimHandle };
   },
 });
 
-export const claimDeviceCode = mutation({
+export const claimDeviceCode = internalMutation({
   args: {
     deviceCode: v.string(),
     claimHandle: v.optional(v.string()),

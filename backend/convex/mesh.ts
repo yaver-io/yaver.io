@@ -10,6 +10,7 @@
 // Mesh membership is owner-only: a peer is visible only when it belongs to the
 // same Yaver account.
 
+import { MAX_MESH_NODES_PER_USER, mayAddMeshNode } from "./ownership";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
@@ -175,6 +176,9 @@ async function joinMeshForUser(ctx: any, userId: Id<"users">, args: JoinArgs) {
 
   // New node: block pre-claiming another user's registered deviceId.
   await assertDeviceNotOwnedByOther(ctx, args.deviceId, userId);
+  // One account cannot use up the shared address range for everybody.
+  const own = await ctx.db.query("meshNodes").withIndex("by_user", (q: any) => q.eq("userId", userId)).take(MAX_MESH_NODES_PER_USER + 1);
+  if (!mayAddMeshNode(own.length)) throw new Error("Forbidden: too many mesh nodes on this account; remove one first");
   const meshIPv4 = await allocateMeshIPv4(ctx);
   await ctx.db.insert("meshNodes", {
     userId,

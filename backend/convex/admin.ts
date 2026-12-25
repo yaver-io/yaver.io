@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { oidcSignInTarget, providerProvesEmail } from "./ownership";
+import { oidcSignInTarget, providerProvesEmail, withoutSecrets } from "./ownership";
 
 /**
  * Admin utilities. The cleanup helpers below are callable from
@@ -1054,8 +1054,10 @@ export const exportUserBundleById = internalQuery({
       .take(1000);
     return {
       exportedAt: new Date().toISOString(),
-      user: { ...user, totpSecret: undefined, passwordHash: undefined },
-      settings,
+      // No field that signs in or opens a box leaves in an export: recovery
+      // codes and the relay password went out here (ownership.ts).
+      user: withoutSecrets(user),
+      settings: withoutSecrets(settings),
       devices,
       identities,
       activity,

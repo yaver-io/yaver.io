@@ -801,6 +801,9 @@ export default defineSchema({
     model: v.optional(v.string()),
     // Null until an end user claims via scanning the QR. First-claim-wins.
     ownerUserId: v.optional(v.id("users")),
+    // Who made this row at flash time. Only that account may write new keys
+    // onto it or revoke it while nobody has claimed it (ownership.ts).
+    mintedByUserId: v.optional(v.id("users")),
     status: v.union(
       v.literal("minted"),
       v.literal("claimed"),
@@ -2452,6 +2455,9 @@ export default defineSchema({
     shareId: v.id("boxShares"),
     deviceId: v.string(),
     expiresAt: v.number(),
+    // The guest's sign-in that asked for the ticket. The ticket opens the box
+    // only while that sign-in lives, so signing out ends it (boxPolicy.ts).
+    sessionId: v.optional(v.id("sessions")),
   }).index("by_hash", ["hash"]).index("by_share", ["shareId"]),
   // Video carried by our relay, per box hardware.
   boxUse: defineTable({

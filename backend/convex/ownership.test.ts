@@ -3,6 +3,9 @@ import test from "node:test";
 import {
   DEVICE_NOT_FOUND, inheritedScope, mayApproveDeviceCode, mayCompleteOwnMachine, mayJoinByEmail, mayMintRepoToken,
   oidcSignInTarget, ownedActiveDevice, ownedByOwnerField, ownedRow, providerProvesEmail, relayPasswordVerdict,
+  afterWrongGuess, approveCodeVerdict, CODE_GUESS_LIMIT, CODE_GUESS_WINDOW_MS, codeIsVisible, guessBlocked, isYaverManagedMachine,
+  MAX_HINTED_CODES_PER_USER, mayHintOwner, MAX_MESH_NODES_PER_USER, mayAddMeshNode, mayRemintDevice, mayReviveRemovedDevice, mayRevokeProvisioned, relayCallerGate,
+  serverSecretGate, withoutSecrets,
 } from "./ownership.ts";
 
 const A = "user-a";
@@ -114,4 +117,103 @@ test("a provider server id is written only on the caller's own, self-brought, em
   assert.equal(mayCompleteOwnMachine({ ...mine, origin: "managed" }, A), false, "a managed row is deleted with Yaver's own provider key");
   assert.equal(mayCompleteOwnMachine({ ...mine, origin: undefined }, A), false);
   assert.equal(mayCompleteOwnMachine({ ...mine, hetznerServerId: "12345" }, A), false, "never re-point a row that already names a server");
+});
+
+// ── Round two ────────────────────────────────────────────────────────
+const T = 1_800_000_000_000;
+
+test("server-to-server routes are closed when the secret is missing", () => {
+  assert.equal(serverSecretGate({ secretSet: true, headerMatches: true, escape: undefined }), "allow");
+  assert.equal(serverSecretGate({ secretSet: true, headerMatches: false, escape: undefined }), "forbidden");
+  assert.equal(serverSecretGate({ secretSet: true, headerMatches: false, escape: "1" }), "forbidden", "the escape never weakens a set secret");
+  assert.equal(serverSecretGate({ secretSet: false, headerMatches: false, escape: undefined }), "unconfigured", "a missing setting must not open sign-in as any user");
+  assert.equal(serverSecretGate({ secretSet: false, headerMatches: true, escape: "" }), "unconfigured");
+  assert.equal(serverSecretGate({ secretSet: false, headerMatches: false, escape: "true" }), "unconfigured", "only the exact value 1 opens it");
+  assert.equal(serverSecretGate({ secretSet: false, headerMatches: false, escape: "1" }), "allow_unsafe");
+});
+
+test("only a relay that proves itself is told who owns a device", () => {
+  assert.equal(relayCallerGate({ secretSet: true, headerMatches: true, escape: undefined }), "proven");
+  assert.equal(relayCallerGate({ secretSet: true, headerMatches: false, escape: undefined }), "refuse");
+  assert.equal(relayCallerGate({ secretSet: false, headerMatches: false, escape: undefined }), "refuse", "no secret stored: nobody is proven");
+  assert.equal(relayCallerGate({ secretSet: false, headerMatches: true, escape: undefined }), "refuse", "an empty secret matches nothing");
+  assert.equal(relayCallerGate({ secretSet: true, headerMatches: false, escape: "1" }), "unsafe");
+  assert.equal(relayCallerGate({ secretSet: false, headerMatches: false, escape: "yes" }), "refuse");
+});
+
+test("a short sign-in code works once; unknown, expired and used look the same", () => {
+  const waiting = { status: "pending", expiresAt: T + 1000 };
+  assert.equal(approveCodeVerdict(waiting, A, T), "approve");
+  assert.equal(approveCodeVerdict(null, A, T), "none");
+  assert.equal(approveCodeVerdict({ ...waiting, expiresAt: T - 1 }, A, T), "none", "expired is the same as unknown");
+  assert.equal(approveCodeVerdict({ status: "authorized", expiresAt: T + 1000, approvedUserId: B }, A, T), "none", "used by somebody else is the same as unknown");
+  assert.equal(approveCodeVerdict({ status: "expired", expiresAt: T + 1000 }, A, T), "none");
+  assert.equal(approveCodeVerdict({ status: "authorized", expiresAt: T + 1000, approvedUserId: A }, A, T), "already_mine", "the owner's double tap is not a guess");
+  assert.equal(approveCodeVerdict({ status: "authorized", expiresAt: T - 1, approvedUserId: A }, A, T), "none");
+  assert.equal(codeIsVisible(waiting, T), true);
+  assert.equal(codeIsVisible(null, T), false);
+  assert.equal(codeIsVisible({ ...waiting, expiresAt: T - 1 }, T), false);
+  assert.equal(codeIsVisible({ status: "expired", expiresAt: T + 1000 }, T), false);
+});
+
+test("wrong guesses are limited per caller and the pause ends by itself", () => {
+  let row = null as { windowStart: number; count: number } | null;
+  for (let i = 0; i < CODE_GUESS_LIMIT; i++) {
+    assert.equal(guessBlocked(row, T + i, CODE_GUESS_LIMIT), false, `guess ${i + 1} is still allowed`);
+    row = afterWrongGuess(row, T + i);
+  }
+  assert.equal(row!.count, CODE_GUESS_LIMIT);
+  assert.equal(guessBlocked(row, T + 10, CODE_GUESS_LIMIT), true, "the sixth is refused before the code is looked up");
+  assert.equal(guessBlocked(row, T + CODE_GUESS_WINDOW_MS - 1, CODE_GUESS_LIMIT), true);
+  assert.equal(guessBlocked(row, T + CODE_GUESS_WINDOW_MS, CODE_GUESS_LIMIT), false, "the honest owner is not locked out for ever");
+  assert.deepEqual(afterWrongGuess(row, T + CODE_GUESS_WINDOW_MS), { windowStart: T + CODE_GUESS_WINDOW_MS, count: 1 });
+  assert.equal(guessBlocked(null, T, CODE_GUESS_LIMIT), false);
+});
+
+test("a pre-made device is changed only by its maker, or by its owner once claimed", () => {
+  const minted = { status: "minted", mintedByUserId: A };
+  assert.equal(mayRemintDevice(minted, A), true);
+  assert.equal(mayRemintDevice(minted, B), false, "any signed-in user could overwrite it before");
+  assert.equal(mayRemintDevice({ status: "minted" }, A), false, "a row with no recorded maker has no one");
+  assert.equal(mayRemintDevice({ status: "claimed", mintedByUserId: A }, A), false);
+  assert.equal(mayRemintDevice(null, A), false);
+  assert.equal(mayRevokeProvisioned(minted, A), true);
+  assert.equal(mayRevokeProvisioned(minted, B), false, "any signed-in user could revoke it before");
+  assert.equal(mayRevokeProvisioned({ mintedByUserId: A, ownerUserId: B }, B), true);
+  assert.equal(mayRevokeProvisioned({ mintedByUserId: A, ownerUserId: B }, A), false, "after the sale the maker has no say");
+  assert.equal(mayRevokeProvisioned({}, A), false);
+  assert.equal(mayRevokeProvisioned(null, A), false);
+});
+
+test("a removed box comes back only through a sign-in made after the removal", () => {
+  const gone = { removed: true, removedAt: T };
+  assert.equal(mayReviveRemovedDevice(gone, T - 1), false, "a token that survived the removal cannot put the box back");
+  assert.equal(mayReviveRemovedDevice(gone, T), false);
+  assert.equal(mayReviveRemovedDevice(gone, undefined), false);
+  assert.equal(mayReviveRemovedDevice(gone, T + 1), true, "the owner signed in again on the box");
+  assert.equal(mayReviveRemovedDevice({ removed: false, removedAt: T }, T - 1), true, "a device that is not removed is not held back");
+  assert.equal(mayReviveRemovedDevice({}, T - 1), true);
+});
+
+test("pause never deletes a server of a machine the user brought", () => {
+  assert.equal(isYaverManagedMachine({ origin: "managed" }), true);
+  assert.equal(isYaverManagedMachine({}), true, "old rows have no origin and are Yaver's");
+  assert.equal(isYaverManagedMachine({ origin: "self-hosted" }), false);
+  assert.equal(isYaverManagedMachine(null), false);
+});
+
+test("an export carries nothing that signs in or opens a box", () => {
+  const out = withoutSecrets({ email: "a@example.com", passwordHash: "h", totpSecret: "s", totpRecoveryCodes: "c", relayPassword: "p", relayUrl: "https://r.example" })!;
+  assert.deepEqual(out, { email: "a@example.com", relayUrl: "https://r.example" });
+  assert.equal(withoutSecrets(null), null);
+});
+
+test("only a few waiting sign-ins may name one user", () => {
+  assert.equal(mayHintOwner(MAX_HINTED_CODES_PER_USER - 1), true);
+  assert.equal(mayHintOwner(MAX_HINTED_CODES_PER_USER), false);
+});
+
+test("one account cannot fill the mesh", () => {
+  assert.equal(mayAddMeshNode(MAX_MESH_NODES_PER_USER - 1), true);
+  assert.equal(mayAddMeshNode(MAX_MESH_NODES_PER_USER), false);
 });

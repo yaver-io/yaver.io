@@ -18,6 +18,7 @@
 // Privacy: every field here is a counter/timestamp/id — Convex-allowed
 // (runnerUsage/dailyTaskCounts precedent). No secrets/paths/output.
 
+import { isYaverManagedMachine } from "./ownership";
 import { internalMutation, internalQuery, internalAction } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -1774,6 +1775,9 @@ export const pauseMachine = internalAction({
   handler: async (ctx, { machineId, dryRun }): Promise<LifecycleResult> => {
     const machine = await ctx.runQuery(internal.cloudMachines.getInternal, { machineId });
     if (!machine) return { ok: false, reason: "machine not found" };
+    // Pause deletes a provider server with Yaver's own key. Never for a row
+    // the user brought: its server id is not ours to delete (ownership.ts).
+    if (!isYaverManagedMachine(machine)) return { ok: false, reason: "not a Yaver-managed machine" };
     if (machine.status !== "active") {
       return { ok: false, reason: `not pausable from status ${machine.status}` };
     }

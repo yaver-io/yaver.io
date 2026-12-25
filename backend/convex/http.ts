@@ -6,7 +6,7 @@ import type { SessionScope } from "./auth";
 import { sha256Hex, randomHex } from "./auth";
 import { managedDeviceIdFor } from "./cloudMachines";
 import { usableIceServers } from "./boxPolicy";
-import { inheritedScope, mayApproveDeviceCode, mayCompleteOwnMachine, mayMintRepoToken, type NarrowScope } from "./ownership";
+import { inheritedScope, MACHINE_NOT_FOUND, mayApproveDeviceCode, mayCompleteOwnMachine, mayMintRepoToken, ownedRow, relayCallerGate, serverSecretGate, UNPROVEN_RELAY_ESCAPE_ENV, UNSET_SECRET_ESCAPE_ENV, type NarrowScope } from "./ownership";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "jose";
 import { isOwnerEmail, isOwner } from "./ownerAllowlist";
 import { decryptStoredOidcSecret } from "./admin";
@@ -858,20 +858,28 @@ function scopeLabel(scope: SessionScope): string {
  * `CONVEX_INTERNAL_SECRET` in the `X-Internal-Secret` header. Compared via SHA-256
  * hex (constant-length, constant-time) so neither the value nor its length leaks.
  *
- * STAGED ROLLOUT (fail-open until provisioned): when `CONVEX_INTERNAL_SECRET` is
- * unset on the deployment the check is skipped, so deploying this code cannot
- * break login before the web side is shipped with the header. Sequence:
- *   1. deploy this (env unset → no enforcement),
- *   2. ship web sending `X-Internal-Secret`,
- *   3. `npx convex env set CONVEX_INTERNAL_SECRET <secret>` → enforcement turns on.
+ * FAIL CLOSED (ownership.ts, serverSecretGate). When `CONVEX_INTERNAL_SECRET`
+ * is not set these routes answer 503 and name the setting. They used to let
+ * every caller through, so one missing setting opened sign-in as any user.
+ * For a transition the owner can set `YAVER_ALLOW_UNSET_INTERNAL_SECRET=1`
+ * on the backend: the routes then run with no secret and log every call.
  */
 async function requireServerSecret(request: Request): Promise<Response | null> {
-  const expected = process.env.CONVEX_INTERNAL_SECRET;
-  if (!expected) return null; // not yet provisioned — staged rollout, allow
+  const expected = process.env.CONVEX_INTERNAL_SECRET || "";
   const provided = request.headers.get("X-Internal-Secret") || "";
   const [a, b] = await Promise.all([sha256Hex(provided), sha256Hex(expected)]);
-  if (a !== b) return errorResponse("Forbidden", 403);
-  return null;
+  const gate = serverSecretGate({ secretSet: expected !== "", headerMatches: expected !== "" && a === b, escape: process.env[UNSET_SECRET_ESCAPE_ENV] });
+  if (gate === "allow") return null;
+  const path = new URL(request.url).pathname;
+  if (gate === "allow_unsafe") {
+    console.error(`[SECURITY] ${path} ran WITHOUT a server secret: CONVEX_INTERNAL_SECRET is not set and ${UNSET_SECRET_ESCAPE_ENV}=1. Anyone can sign in as any user. Set CONVEX_INTERNAL_SECRET on the backend and on the web deploy, then remove ${UNSET_SECRET_ESCAPE_ENV}.`);
+    return null;
+  }
+  if (gate === "unconfigured") {
+    console.error(`[SECURITY] ${path} refused: CONVEX_INTERNAL_SECRET is not set on the backend. Sign-in through the web server is off until it is set (same value on the web deploy).`);
+    return errorResponse("Sign-in is not configured on this server: CONVEX_INTERNAL_SECRET is not set on the backend.", 503, "SERVER_SECRET_NOT_CONFIGURED");
+  }
+  return errorResponse("Forbidden", 403);
 }
 
 async function createSessionToken(
@@ -2211,7 +2219,9 @@ http.route({
     const tokenHash = await sha256Hex(token);
 
     const body = await request.json();
-    const deviceId = await ctx.runMutation(api.devices.registerDevice, {
+    let deviceId: unknown;
+    try {
+      deviceId = await ctx.runMutation(api.devices.registerDevice, {
       tokenHash,
       deviceId: body.deviceId,
       name: body.name,
@@ -2231,7 +2241,15 @@ http.route({
           ? []
           : undefined,
       agentVersion: typeof body.agentVersion === "string" ? body.agentVersion : undefined,
-    });
+      });
+    } catch (e: any) {
+      // A removed box and a token from before the removal: say so by name
+      // instead of a server error (ownership.ts, mayReviveRemovedDevice).
+      if (String(e?.message || "").includes("DEVICE_REMOVED")) {
+        return errorResponse("This device was removed from the account. Sign in again on the device to add it back.", 410, "device_removed");
+      }
+      throw e;
+    }
 
     const session = await ctx.runQuery(api.auth.validateSession, { tokenHash });
     if (!session?.userDocId) {
@@ -5688,12 +5706,40 @@ http.route({
 
 // ── Relay Password Validation ────────────────────────────────────────
 
-/** POST /relay/validate — Relay servers call this to validate per-user passwords. No user auth required (relay auth). */
+/**
+ * Who is asking a relay route? (ownership.ts, relayCallerGate.) Both routes
+ * hand out an owner's user id and tell a right credential from a wrong one,
+ * so only our relay may ask. It sends the relay secret in X-Relay-Secret:
+ * the value of `RELAY_BACKEND_SECRET` on the backend, or else the stored
+ * `relay_presence_secret` that /devices/presence already uses (the relay has
+ * it as CONVEX_PRESENCE_SECRET). Compared by SHA-256, like the server secret.
+ *
+ * A caller without it is refused with ONE answer, whatever it asked. 503 and
+ * not 401 on purpose: the relay reads 503 as "could not check" and does not
+ * tell a user that their password is wrong.
+ */
+async function relayCaller(ctx: { runQuery: (q: any, args: any) => Promise<any> }, request: Request, route: string): Promise<Response | null> {
+  const expected = String(process.env.RELAY_BACKEND_SECRET || (await ctx.runQuery(internal.platformConfig.get, { key: "relay_presence_secret" })) || "");
+  const provided = request.headers.get("X-Relay-Secret") || "";
+  const [a, b] = await Promise.all([sha256Hex(provided), sha256Hex(expected)]);
+  const gate = relayCallerGate({ secretSet: expected !== "", headerMatches: expected !== "" && provided !== "" && a === b, escape: process.env[UNPROVEN_RELAY_ESCAPE_ENV] });
+  if (gate === "proven") return null;
+  if (gate === "unsafe") {
+    console.error(`[SECURITY] ${route} answered a caller that did not prove it is our relay (${UNPROVEN_RELAY_ESCAPE_ENV}=1). Anyone can ask who owns a device. Make the relay send X-Relay-Secret, then remove ${UNPROVEN_RELAY_ESCAPE_ENV}.`);
+    return null;
+  }
+  console.error(`[SECURITY] ${route} refused: the caller sent no valid X-Relay-Secret${expected ? "" : " and no relay secret is set on the backend (RELAY_BACKEND_SECRET)"}.`);
+  return jsonResponse({ ok: false, reason: "relay_caller_unproven", error: "This relay did not prove itself to the backend (X-Relay-Secret)." }, 503);
+}
+
+/** POST /relay/validate — our relay asks whether a relay password or a guest's ticket opens a device. */
 http.route({
   path: "/relay/validate",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
     try {
+      const unproven = await relayCaller(ctx, request, "/relay/validate");
+      if (unproven) return unproven;
       const body = await request.json();
       if (!body.password || typeof body.password !== "string") {
         return jsonResponse({ ok: false, error: "password required" }, 400);
@@ -5744,14 +5790,16 @@ http.route({
  *  SIGNER device and the TARGET device, returns the signer's ed25519 signing
  *  PUBLIC key (so the relay verifies the signature locally) and whether the
  *  signer may address the target — either same-owner or via an active
- *  cross-account access grant (`viaGrant: true`). No user auth (relay-auth);
- *  returns only public material + a userId, never a secret.
+ *  cross-account access grant (`viaGrant: true`). Only our relay may ask
+ *  (relayCaller above): the answer carries the owner's user id.
  *  docs/yaver-relay-asymmetric-auth.md */
 http.route({
   path: "/relay/resolve-sig",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
     try {
+      const unproven = await relayCaller(ctx, request, "/relay/resolve-sig");
+      if (unproven) return unproven;
       const body = await request.json();
       if (!body.signerDeviceId || typeof body.signerDeviceId !== "string") {
         return jsonResponse({ ok: false, error: "signerDeviceId required" }, 400);
@@ -6091,7 +6139,7 @@ http.route({
       const clean = value.trim().slice(0, max);
       return clean || undefined;
     };
-    const result = await ctx.runMutation(api.deviceCode.createDeviceCode, {
+    const result = await ctx.runMutation(internal.deviceCode.createDeviceCode, {
       machineName: bounded(body?.machineName, 120),
       platform: bounded(body?.platform, 40),
       arch: bounded(body?.arch, 40),
@@ -6117,7 +6165,7 @@ http.route({
     if (!deviceCode) {
       return errorResponse("device_code required", 400);
     }
-    const result = await ctx.runMutation(api.deviceCode.pollDeviceCode, { deviceCode });
+    const result = await ctx.runMutation(internal.deviceCode.pollDeviceCode, { deviceCode });
     return jsonResponse(result);
   }),
 });
@@ -6147,7 +6195,7 @@ http.route({
         };
 
         while (!request.signal.aborted && Date.now() - started < maxMs) {
-          const event = await ctx.runQuery(api.deviceCode.getDeviceCodeEvent, { deviceCode });
+          const event = await ctx.runQuery(internal.deviceCode.getDeviceCodeEvent, { deviceCode });
           const serialized = JSON.stringify(event);
           if (serialized !== last) {
             last = serialized;
@@ -6184,7 +6232,7 @@ http.route({
     if (!deviceCode) {
       return errorResponse("deviceCode required", 400);
     }
-    const result = await ctx.runMutation(api.deviceCode.claimDeviceCode, {
+    const result = await ctx.runMutation(internal.deviceCode.claimDeviceCode, {
       deviceCode,
       claimHandle,
     });
@@ -6265,7 +6313,7 @@ http.route({
     if (!deviceCode) {
       return errorResponse("deviceCode required", 400);
     }
-    const result = await ctx.runMutation(api.deviceCode.lanConfirmDeviceCode, {
+    const result = await ctx.runMutation(internal.deviceCode.lanConfirmDeviceCode, {
       deviceCode,
       allow,
     });
@@ -6283,11 +6331,16 @@ http.route({
     if (!userCode) {
       return errorResponse("user_code required", 400);
     }
-    const result = await ctx.runQuery(api.deviceCode.getDeviceCodeInfo, { userCode });
-    if (!result) {
-      return errorResponse("Not found", 404);
+    // Asked with no sign-in, so this is where a stranger would guess codes.
+    // Wrong guesses are counted; an unknown and an expired code answer alike.
+    const result = await ctx.runMutation(internal.deviceCode.lookUpDeviceCode, { userCode: userCode.slice(0, 32), address: clientIpFromRequest(request) });
+    if (result.blocked) {
+      return errorResponse("Too many wrong codes from this network. Wait 15 minutes, then type the code shown on the machine.", 429, "too_many_attempts");
     }
-    return jsonResponse(result);
+    if (!result.found) {
+      return errorResponse("Not found", 404, "invalid_code");
+    }
+    return jsonResponse(result.info);
   }),
 });
 
@@ -6353,32 +6406,20 @@ http.route({
       return errorResponse("User not found", 404);
     }
 
-    try {
-      await ctx.runMutation(internal.deviceCode.authorizeDeviceCode, {
-        userCode: userCode.toUpperCase().trim(),
-        userId: userDoc,
-      });
-      return jsonResponse({ ok: true });
-    } catch (e: any) {
-      const s = thrownSentinel(e);
-      if (s === "INVALID_CODE") {
-        return errorResponse(
-          "That code does not match any machine waiting to be signed in. Check the code and try again.",
-          404, sentinelCode(s));
-      }
-      if (s === "CODE_EXPIRED") {
-        return errorResponse(
-          "That code has expired. Codes are short-lived — get a fresh one from the machine and try again.",
-          410, sentinelCode(s));
-      }
-      if (s === "CODE_ALREADY_USED") {
-        return errorResponse("That code has already been used.", 409, sentinelCode(s));
-      }
-      if (s === "TOO_MANY_ATTEMPTS") {
-        return errorResponse("Too many attempts on that code. Get a fresh one and try again.", 429, sentinelCode(s));
-      }
-      return errorResponse("Failed to authorize", 500);
+    // The rule is in deviceCode.ts and ownership.ts (approveCodeVerdict): a
+    // code works once; unknown, expired and used by somebody else are one
+    // answer; five wrong codes pause this account for 15 minutes.
+    const result = await ctx.runMutation(internal.deviceCode.authorizeDeviceCode, {
+      userCode: String(userCode).toUpperCase().trim().slice(0, 32),
+      userId: userDoc,
+    });
+    if (result.ok) return jsonResponse({ ok: true });
+    if (result.reason === "too_many") {
+      return errorResponse("Too many wrong codes. Wait 15 minutes, then type the code shown on the machine.", 429, "too_many_attempts");
     }
+    return errorResponse(
+      "That code does not match any machine waiting to be signed in. It may be mistyped, expired or already used. Check it, or get a fresh one from the machine.",
+      404, "invalid_code");
   }),
 });
 
@@ -7378,10 +7419,8 @@ http.route({
     const machine = await ctx.runQuery(internal.cloudMachines.getInternal, {
       machineId: machineId as any,
     });
-    if (!machine) return errorResponse("Machine not found", 404);
-    if (machine.userId !== session.userDocId) {
-      return errorResponse("Not your machine", 403);
-    }
+    // Missing and foreign are one answer (ownership.ts).
+    if (!ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
     const managedDenied = denyNonYaverManagedMachine(machine);
     if (managedDenied) return managedDenied;
     const authorized = body.authorized === false ? false : true;
@@ -7484,10 +7523,8 @@ http.route({
     const machineId = (body.machineId ?? "").toString().trim();
     if (!machineId) return errorResponse("machineId is required", 400);
     const machine = await ctx.runQuery(internal.cloudMachines.getInternal, { machineId: machineId as any });
-    if (!machine) return errorResponse("Machine not found", 404);
-    if (String(machine.userId) !== String(session.userDocId)) {
-      return errorResponse("Not your machine", 403);
-    }
+    // Missing and foreign are one answer (ownership.ts).
+    if (!ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
     const managedDenied = denyNonYaverManagedMachine(machine);
     if (managedDenied) return managedDenied;
     if (machine.subscriptionId) {
@@ -8100,10 +8137,8 @@ http.route({
     const machine = await ctx.runQuery(internal.cloudMachines.getInternal, {
       machineId: machineId as any,
     });
-    if (!machine) return errorResponse("Machine not found", 404);
-    if (String(machine.userId) !== String(session.userDocId)) {
-      return errorResponse("Not your machine", 403);
-    }
+    // Missing and foreign are one answer (ownership.ts).
+    if (!ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
     const managedDenied = denyNonYaverManagedMachine(machine);
     if (managedDenied) return managedDenied;
     // Idempotent: already parked.
@@ -8165,10 +8200,8 @@ http.route({
     const machine = await ctx.runQuery(internal.cloudMachines.getInternal, {
       machineId: machineId as any,
     });
-    if (!machine) return errorResponse("Machine not found", 404);
-    if (String(machine.userId) !== String(session.userDocId)) {
-      return errorResponse("Not your machine", 403);
-    }
+    // Missing and foreign are one answer (ownership.ts).
+    if (!ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
     const managedDenied = denyNonYaverManagedMachine(machine);
     if (managedDenied) return managedDenied;
     if (machine.status === "active") {

@@ -45,7 +45,8 @@ const invited = { ownerUserId: "A", email: "g@example.com", status: "invited" };
 const G = { id: "G", email: "g@example.com", proven: true };
 const B = { id: "B", email: "b@example.com", proven: true };
 const liveTicket = { deviceId: "box-a", expiresAt: now + 1000 };
-const opens = (over: object) => ticketOpens({ ticket: liveTicket, deviceId: "box-a", share: active, box: boxA, now, ...over });
+const liveSession = { userId: "G", expiresAt: now + 1000 };
+const opens = (over: object) => ticketOpens({ ticket: liveTicket, deviceId: "box-a", share: active, box: boxA, session: liveSession, now, ...over });
 
 test("user B with user A's box id gets nothing, the same as for an unknown or removed box", () => {
   assert.equal(ownsBox(boxA, "A"), true);
@@ -75,6 +76,13 @@ test("a ticket opens one box, until it expires, the share is removed or the box 
   assert.equal(opens({ box: { userId: "A", removed: true } }), false, "box removed");
   assert.equal(opens({ box: { userId: "C" } }), false, "box changed hands");
   assert.equal(opens({ deviceId: "" }), false);
+});
+test("a ticket dies with the sign-in that asked for it", () => {
+  assert.equal(opens({ session: null }), false, "the guest signed out, or the ticket names no sign-in");
+  assert.equal(opens({ session: undefined }), false);
+  assert.equal(opens({ session: { ...liveSession, expiresAt: now - 1 } }), false, "the sign-in expired");
+  assert.equal(opens({ session: { ...liveSession, userId: "B" } }), false, "somebody else's sign-in");
+  assert.equal(opens({ session: { ...liveSession, userId: "A" } }), false, "the owner's sign-in is not the guest's");
 });
 test("an invitation is accepted only by the proven holder of that address", () => {
   assert.equal(mayAcceptShare(invited, G), true);
