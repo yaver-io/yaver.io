@@ -19,39 +19,40 @@ export default function TermsOfServiceScreen() {
     {
       title: "2. Scope of License",
       content: [
-        "2.1 Subject to your compliance with this Agreement, SIMKAB ELEKTRIK grants you a limited, non-exclusive, non-transferable license to download, install, and use the Service on devices you own or control, solely for your personal or internal business use in software development and related activities.",
+        "2.1 Subject to your compliance with this Agreement, SIMKAB ELEKTRIK grants you a limited, non-exclusive, non-transferable license to download, install, and use the Service on devices you own or control, solely for your personal or internal business use with PCs you own or are allowed to use.",
         "2.2 You may not rent, lease, lend, sell, redistribute, sublicense, reverse-engineer, or create derivative works based on the Service.",
       ],
     },
     {
       title: "3. Description of Service",
       content: [
-        "3.1 Yaver is a peer-to-peer development tool that enables you to interact with Claude AI from any device by connecting directly to your development machines. The Service consists of:",
+        "3.1 Yaver is a box that sits next to a PC. It lets you see the PC's screen, use its keys and mouse, and turn it on or off from the Yaver app, also when the PC itself is not running normally. The Service consists of:",
       ],
       bullets: [
-        "A mobile application (iOS and Android) for sending tasks and viewing output",
-        "A desktop agent (macOS, Windows, Linux) that runs Claude CLI on your machine",
-        "A CLI tool for terminal-based interaction",
-        "A web application for authentication and account management",
-        "A backend service for authentication and peer device discovery only",
+        "The Yaver Box and the software on it",
+        "The Yaver app (iOS and Android) for seeing and controlling the PC",
+        "A website for sign-in and account management",
+        "Servers for sign-in, for finding your Box, and for passing on the picture and keys when a direct connection is not possible",
       ],
       after: [
-        "3.2 The Service uses a peer-to-peer architecture. Your code, prompts, and AI outputs are transmitted directly between your devices and are never stored on or transmitted through our servers.",
+        "3.2 The picture of the PC's screen and the keys you send go directly between your phone and your Box when that is possible. Otherwise they are passed on through our relay servers and are not stored there.",
+        "3.3 Yaver has no AI of its own. If you ask it to, the Box starts programs that are already on your PC by typing on the PC as a person would. Those programs and their makers' terms are your responsibility.",
+        "3.4 The Box can turn a PC off, restart it and stop programs on it. Unsaved work on the PC can be lost. The app asks you before it does any of these.",
       ],
     },
     {
       title: "4. Permitted Use",
       content: [
         "4.1 You agree to use the Service only for lawful purposes and in accordance with these Terms. You must not use the Service in any way that is unlawful, fraudulent, or harmful.",
-        "4.2 You are solely responsible for ensuring that your use of Claude AI through the Service complies with Anthropic's usage policies and any applicable laws and regulations.",
+        "4.2 You may connect a Box only to a PC that you own or that you are allowed to control, and give access only to people who are allowed to use that PC. People using the PC must know that its screen can be seen through the Box.",
         "4.3 You are responsible for maintaining the security of your devices and network connections used with the Service.",
       ],
     },
     {
       title: "5. Third-Party Services",
       content: [
-        "5.1 The Service integrates with third-party services including Anthropic's Claude AI and authentication providers (Apple, Google, Microsoft). You agree to comply with the applicable terms of those third-party services.",
-        "5.2 We are not responsible for the availability, accuracy, or content of third-party services. Your use of Claude AI is subject to Anthropic's terms of service.",
+        "5.1 The Service uses third-party sign-in providers (Apple, Google). You agree to comply with the applicable terms of those third-party services.",
+        "5.2 We are not responsible for the availability, accuracy, or content of third-party services, or of programs on your PC that the Box starts for you.",
       ],
     },
     {
@@ -73,7 +74,7 @@ export default function TermsOfServiceScreen() {
       title: "8. Warranty Disclaimer",
       content: [
         '8.1 TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, OR NON-INFRINGEMENT.',
-        "8.2 We do not warrant that the Service will be uninterrupted, error-free, or secure. We do not guarantee the accuracy or reliability of any AI-generated output.",
+        "8.2 We do not warrant that the Service will be uninterrupted, error-free, or secure. We do not guarantee that a PC can always be reached, turned on or repaired through the Box.",
         "8.3 If the Service fails to conform to any applicable warranty, you may notify Apple or Google, who may refund the purchase price (if any). To the extent permitted by law, Apple and Google have no other warranty obligation with respect to the Service.",
       ],
     },
@@ -81,7 +82,7 @@ export default function TermsOfServiceScreen() {
       title: "9. Limitation of Liability",
       content: [
         "9.1 TO THE MAXIMUM EXTENT PERMITTED BY LAW, IN NO EVENT SHALL SIMKAB ELEKTRIK BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR ANY LOSS OF PROFITS OR REVENUES, WHETHER INCURRED DIRECTLY OR INDIRECTLY, OR ANY LOSS OF DATA, USE, GOODWILL, OR OTHER INTANGIBLE LOSSES.",
-        "9.2 You acknowledge that AI-generated outputs may contain errors or inaccuracies. You are solely responsible for reviewing and validating any code or content generated through the Service before using it in production.",
+        "9.2 You acknowledge that turning a PC off, restarting it or stopping a program can lose unsaved work, and that text the Box reads from the PC's picture can contain reading errors. You are responsible for what you do on the PC through the Service.",
       ],
     },
     {
@@ -139,10 +140,10 @@ export default function TermsOfServiceScreen() {
         <View style={styles.headerSpacer} />
       </View>
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        <Text style={[styles.lastUpdated, { color: c.textMuted }]}>Effective Date: March 12, 2026</Text>
+        <Text style={[styles.lastUpdated, { color: c.textMuted }]}>Effective Date: December 25, 2026</Text>
 
         <Text style={[styles.body, { color: c.textSecondary }]}>
-          Please read these Terms of Service ("Terms" or "Agreement") carefully. This is a legal agreement between you ("you," "your," or "End-User") and SIMKAB ELEKTRIK ("we," "us," or "Developer") concerning your use of the Yaver application, desktop agent, CLI tool, and related services (the "Service"), made available through Apple's App Store, Google Play Store, and our website at yaver.io.
+          Please read these Terms of Service ("Terms" or "Agreement") carefully. This is a legal agreement between you ("you," "your," or "End-User") and SIMKAB ELEKTRIK ("we," "us," or "Developer") concerning your use of the Yaver app, the Yaver Box, and related services (the "Service"), made available through Apple's App Store, Google Play Store, and our website at yaver.io.
         </Text>
         <Text style={[styles.body, { color: c.textSecondary }]}>
           By downloading, installing, or using the Service, you agree to be bound by this Agreement. If you do not agree, do not download, install, or use the Service.

@@ -8,5 +8,7 @@ test("signed out: only sign-in and legal screens", () => {
 });
 test("signed in: box screens open, old screens go Home", () => {
   for (const p of ["/pcs", "/add-box", "/me", "/pc-rescue"]) assert.equal(routeFor(p, true), null);
+  // Every screen a box screen links to must be open, or the link lands on Home.
+  for (const p of ["/pc-running", "/pc-keep", "/box", "/two-factor-setup", "/legal/terms"]) assert.equal(routeFor(p, true), null);
   for (const p of ["/tasks", "/more", "/vibe", "/shell", "/survey"]) assert.equal(routeFor(p, true), "/pcs");
 });

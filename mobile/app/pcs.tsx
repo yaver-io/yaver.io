@@ -8,7 +8,7 @@ import { useColors } from "../src/context/ThemeContext";
 import { useAuth } from "../src/context/AuthContext";
 import { useDevice, type Device } from "../src/context/DeviceContext";
 import { getConvexSiteUrlSync } from "../src/lib/backendConfig";
-import { askBoxServer, boxesForMe, type Invitation, type SharedBox } from "../src/lib/boxAccess";
+import { askBoxServer, boxesForMe, listProblem, proofLine, sendProofLink, type Invitation, type SharedBox } from "../src/lib/boxAccess";
 import { homeTiles, type KnownBox } from "../src/lib/boxDirect";
 import { boxesNearby, forgetBox, syncBoxes } from "../src/lib/boxDirectPhone";
 import { BLUE, BoxPicture, Button, Card, Line, Note, Page, Problem } from "../src/components/HomeKit";
@@ -16,7 +16,7 @@ import { BLUE, BoxPicture, Button, Card, Line, Note, Page, Problem } from "../sr
 export default function PcsScreen() {
   const c = useColors();
   const router = useRouter();
-  const { devices, selectDevice, refreshDevices, isLoadingDevices } = useDevice();
+  const { devices, selectDevice, refreshDevices, isLoadingDevices, deviceListError } = useDevice();
   const { token, user } = useAuth();
   const [known, setKnown] = useState<KnownBox[]>([]);
   const [nearby, setNearby] = useState<ReadonlySet<string>>(new Set());
@@ -24,11 +24,14 @@ export default function PcsScreen() {
   const [shared, setShared] = useState<SharedBox[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [problem, setProblem] = useState("");
+  const [needsProof, setNeedsProof] = useState(false);
+  const [proof, setProof] = useState<"" | "sending" | "sent">("");
 
   const loadShared = useCallback(async () => {
     const mine = await boxesForMe(getConvexSiteUrlSync(), token);
     setShared(mine.boxes);
     setInvitations(mine.invitations);
+    setNeedsProof(mine.needsProof === true);
   }, [token]);
   // Home never waits for this: own boxes show at once.
   useFocusEffect(useCallback(() => {
@@ -103,10 +106,37 @@ export default function PcsScreen() {
   );
   const top = <View style={{ flexDirection: "row", gap: 8 }}>{round("Me", "Me", () => router.push("/me"))}{round("+", "Add a box", () => router.push("/add-box"))}</View>;
 
-  const waiting = invitations.length ? (
-    <Card>{invitations.map((i) => <Line key={i.id} title={i.name} text={`${i.owner} invites you`} end="Answer ›" onPress={() => answer(i)} />)}</Card>
+  // The device list failed: say so. Never show "Add your first box" for it.
+  const notLoaded = isLoadingDevices ? "" : listProblem(deviceListError);
+  const sendProof = async () => {
+    setProblem("");
+    setProof("sending");
+    try {
+      const how = await sendProofLink(getConvexSiteUrlSync(), token);
+      if (how === "already") { setProof(""); await loadShared(); } else setProof("sent");
+    } catch (e) { setProof(""); setProblem((e as Error).message); }
+  };
+  const proofWords = proofLine(user?.email);
+  const waiting = invitations.length || needsProof ? (
+    <Card>
+      {invitations.map((i) => <Line key={i.id} title={i.name} text={`${i.owner} invites you`} end="Answer ›" onPress={() => answer(i)} />)}
+      {needsProof ? (
+        <Line title={proofWords.title} text={proof === "sent" ? "We sent the link. Open it, then come back here." : proofWords.text}
+          end={proof === "sending" ? "Sending" : proof === "sent" ? "Send again ›" : "Send the link ›"} onPress={proof === "sending" ? undefined : () => { void sendProof(); }} />
+      ) : null}
+    </Card>
   ) : null;
 
+  if (!tiles.length && !shared.length && notLoaded) {
+    return (
+      <Page title="Home" right={top} foot={<Button label="Check again" onPress={() => { void refreshDevices(); void loadShared().catch(() => {}); }} />}>
+        <Problem>{notLoaded}</Problem>
+        {problem ? <Problem>{problem}</Problem> : null}
+        {waiting}
+        <Note>Boxes you already added are still in your account.</Note>
+      </Page>
+    );
+  }
   if (!tiles.length && !shared.length) {
     return (
       <Page title="Home" right={top} foot={<Button label="Add a box" onPress={() => router.push("/add-box")} />}>
@@ -137,7 +167,9 @@ export default function PcsScreen() {
   );
   return (
     <Page title="Home" right={top}>
+      {notLoaded ? <Problem>{notLoaded}</Problem> : null}
       {problem ? <Problem>{problem}</Problem> : null}
+      {notLoaded ? <Button kind="plain" label="Check again" onPress={() => { void refreshDevices(); }} /> : null}
       {waiting}
       <View style={s.grid}>
         {tiles.map((t) => {

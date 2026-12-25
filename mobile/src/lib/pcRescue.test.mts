@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { KEYS, PC_MAKES, RESTART_CHORD, START_KEYS, START_MS, chord, controlProblem, moveAction, pointerAction, startKey } from "./pcRescue.ts";
+import { KEYS, PC_MAKES, POWER_SETUP_ROW, RESTART_CHORD, START_KEYS, START_MS, chord, controlProblem, moveAction, pointerAction, startKey } from "./pcRescue.ts";
 
 test("every key the phone offers exists in the stick firmware", () => {
   const fw = fs.readFileSync(new URL("../../../hardware/yaver-physical-kvm/firmware/src/main.cpp", import.meta.url), "utf8");
@@ -65,5 +65,25 @@ test("trust covers input only, never pairing or firmware updates", () => {
   for (const name of ["handlePair", "handleUnpair", "handleFirmwareUpload"]) {
     assert.match(body(name), /beforeDeadline\(armedUntil\)/, name);
     assert.doesNotMatch(body(name), /inputAllowed\(\)/, name);
+  }
+});
+
+test("power messages name the settings row that exists", () => {
+  for (const code of ["KVM_POWER_NO_WAY_ON", "KVM_POWER_DID_NOT_WAKE"]) {
+    const { message } = controlProblem({ code });
+    assert.ok(message.includes(`"${POWER_SETUP_ROW}"`), message);
+    assert.ok(!/under Power\b/.test(message), message);
+  }
+  // The box screen must show its row under the same name.
+  const screen = fs.readFileSync(new URL("../../app/box.tsx", import.meta.url), "utf8");
+  assert.match(screen, /<Line title=\{POWER_SETUP_ROW\}/);
+});
+
+test("what the box types and reads fails with its own words", () => {
+  const empty = controlProblem({ code: "KVM_READ_EMPTY", error: "KVM_READ_EMPTY: the list is not on the picture" });
+  assert.equal(empty.code, "KVM_READ_EMPTY");
+  assert.match(empty.message, /signed in/);
+  for (const code of ["KVM_RUN_BUSY", "KVM_RUN_STOPPED", "KVM_READ_FAILED", "KVM_READ_UNAVAILABLE", "KVM_RECIPE_UNKNOWN"]) {
+    assert.notEqual(controlProblem({ code }).message, controlProblem(null).message, code);
   }
 });

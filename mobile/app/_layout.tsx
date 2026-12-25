@@ -33,6 +33,8 @@ import { DeviceProvider } from "../src/context/DeviceContext";
 import { CloudStudioProvider } from "../src/context/CloudStudioContext";
 import { ThemeProvider, useTheme } from "../src/context/ThemeContext";
 import { getUserSettings } from "../src/lib/auth";
+import { LightColors } from "../src/constants/colors";
+import { BLUE } from "../src/components/HomeKit";
 import YaverSplash from "../src/components/YaverSplash";
 import { AuthPushHost } from "../src/components/AuthPushHost";
 import { PairLinkHandler } from "../src/lib/pairLinkHandler";
@@ -67,25 +69,26 @@ class ErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <View style={{ flex: 1, backgroundColor: "#0a0a0a", justifyContent: "center", padding: 24 }}>
-          <Text style={{ color: "#ef4444", fontSize: 18, fontWeight: "700", marginBottom: 12 }}>
-            This screen hit an error
+        // Outside the theme provider (it may be what failed), so the light theme's own tokens.
+        <View style={{ flex: 1, backgroundColor: LightColors.bg, justifyContent: "center", padding: 24 }}>
+          <Text style={{ color: LightColors.textPrimary, fontSize: 22, fontWeight: "700", marginBottom: 12 }}>
+            Something went wrong on this screen
           </Text>
-          <Text style={{ color: "#d4d4d8", fontSize: 13, lineHeight: 18 }}>{this.state.error.message}</Text>
+          <Text style={{ color: LightColors.textSecondary, fontSize: 16, lineHeight: 22 }}>{this.state.error.message}</Text>
           <View style={{ flexDirection: "row", gap: 10, marginTop: 18 }}>
-            <Pressable onPress={() => this.recover("back")} style={{ flex: 1, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "#27272a" }}>
-              <Text style={{ color: "#fff", fontSize: 13, fontWeight: "700" }}>Back</Text>
+            <Pressable accessibilityRole="button" onPress={() => this.recover("back")} style={{ flex: 1, minHeight: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", backgroundColor: LightColors.bgCard }}>
+              <Text style={{ color: LightColors.textPrimary, fontSize: 17, fontWeight: "700" }}>Back</Text>
             </Pressable>
-            <Pressable onPress={() => this.recover("more")} style={{ flex: 1, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "#6f58f5" }}>
-              <Text style={{ color: "#fff", fontSize: 13, fontWeight: "700" }}>Go to Home</Text>
+            <Pressable accessibilityRole="button" onPress={() => this.recover("more")} style={{ flex: 1, minHeight: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", backgroundColor: BLUE }}>
+              <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>Go to Home</Text>
             </Pressable>
           </View>
-          <Pressable onPress={() => this.setState((state) => ({ ...state, detailsOpen: !state.detailsOpen }))} style={{ marginTop: 14, paddingVertical: 8 }}>
-            <Text style={{ color: "#a1a1aa", fontSize: 12 }}>{this.state.detailsOpen ? "Hide details" : "Show details"}</Text>
+          <Pressable accessibilityRole="button" onPress={() => this.setState((state) => ({ ...state, detailsOpen: !state.detailsOpen }))} style={{ marginTop: 14, minHeight: 44, justifyContent: "center" }}>
+            <Text style={{ color: LightColors.textMuted, fontSize: 15 }}>{this.state.detailsOpen ? "Hide details" : "Show details"}</Text>
           </Pressable>
           {this.state.detailsOpen ? (
             <ScrollView style={{ maxHeight: 240 }}>
-              <Text style={{ color: "#888888", fontSize: 11, fontFamily: "monospace" }}>{this.state.error.stack}</Text>
+              <Text style={{ color: LightColors.textMuted, fontSize: 12, fontFamily: "monospace" }}>{this.state.error.stack}</Text>
             </ScrollView>
           ) : null}
         </View>

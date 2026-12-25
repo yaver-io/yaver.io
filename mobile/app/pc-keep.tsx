@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Switch, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useDevice } from "../src/context/DeviceContext";
-import { controlProblem } from "../src/lib/pcRescue";
+import { POWER_SETUP_ROW, controlProblem } from "../src/lib/pcRescue";
 import { quicClient } from "../src/lib/quic";
 import {
   aiStartId, boxAi, boxRecipes, followRun, presetId, presetLine, presetWarning,
@@ -106,7 +106,7 @@ export default function PcKeepScreen() {
             (v) => set({ remote: v, name: v ? draft.name || presetId(box.alias || box.name) : "" })) : null}
           {draft.where === "terminal" && tool?.canSkip ? row("No permission questions", "It can change and delete files without asking", !!draft.skip, (v) => set({ skip: v })) : null}
         </Card>
-        {draft.remote ? <Field label="Session name (letters, digits, - or _)" value={draft.name ?? ""} onChangeText={(name) => set({ name })} /> : null}
+        {draft.remote ? <Field label="Name shown in the tool's own app (letters, digits, - or _)" value={draft.name ?? ""} onChangeText={(name) => set({ name })} /> : null}
         {draft.where === "terminal" ? <Field label="Folder on the PC (optional)" value={draft.dir ?? ""} onChangeText={(dir) => set({ dir })} /> : null}
         {draft.id ? <Button kind="danger" label="Remove" busy={busy === "remove"} onPress={() => { void saveAll(presets.filter((p) => p.id !== draft.id), "remove"); }} /> : null}
       </Page>
@@ -123,7 +123,7 @@ export default function PcKeepScreen() {
         <Card>
           <Line title={keep.pc === "on" ? "PC is on" : keep.pc === "off" ? "PC is off" : "PC state unknown"} text={keep.pc === "on" && up ? `For ${up}` : undefined} />
           <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <View style={{ flex: 1 }}><Line title="Turn it back on" text={keep.canOn ? "When it goes off by itself" : "Set up \"Turning the PC on\" first"} /></View>
+            <View style={{ flex: 1 }}><Line title="Turn it back on" text={keep.canOn ? "When it goes off by itself" : `Set up "${POWER_SETUP_ROW}" in the box settings first`} /></View>
             <Switch accessibilityLabel="Turn it back on" disabled={!keep.canOn || busy === "keep"} value={keep.config.keepOn}
               onValueChange={(keepOn) => { void run("keep", async () => { await boxRecipes.setKeepUp(ask, { keepOn }); setKeep(await boxRecipes.keepUp(ask)); }); }} />
           </View>

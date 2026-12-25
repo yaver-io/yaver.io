@@ -10,7 +10,7 @@ import { getConvexSiteUrlSync } from "../src/lib/backendConfig";
 import { askBoxServer, type Allowance, type BoxPerson, type PowerState } from "../src/lib/boxAccess";
 import { connectBox, findBoxes } from "../src/lib/boxLink";
 import { BoxError, BoxSetup, boxKeyName, type BoxHotspot, type BoxNetwork, type HotspotMode, type NetworkStep } from "../src/lib/boxSetup";
-import { controlProblem } from "../src/lib/pcRescue";
+import { POWER_SETUP_ROW, controlProblem } from "../src/lib/pcRescue";
 import { quicClient } from "../src/lib/quic";
 import { BLUE, Button, Card, Field, Line, Note, Page, Problem } from "../src/components/HomeKit";
 
@@ -88,6 +88,8 @@ export default function BoxScreen() {
     if (!res?.ok) throw new Error(controlProblem(reply).message);
     return reply;
   };
+  // The count on the first page may fail quietly; the People page itself never does.
+  const openPeople = () => { show("people"); void run("people", loadPeople); };
   const openPower = () => { show("power"); void run("power", async () => { const p = await power_("/kvm/power"); setPower(p); setCable(p.cable); setMac(p.mac ?? ""); }); };
   const openHotspot = () => { show("hotspot"); void run("hotspot", async () => setHotspot(await besideBox(box.name, (b) => b.hotspot()))); };
 
@@ -134,6 +136,8 @@ export default function BoxScreen() {
     return (
       <Page title="People" text={`They can see and control the PC on ${title}, and turn it on or off. They can't change the box.`} back={back}>
         {problem ? <Problem>{problem}</Problem> : null}
+        {!people && busy === "people" ? <Note>Loading who has access…</Note> : null}
+        {!people && busy !== "people" ? <Button kind="plain" label="Try again" onPress={openPeople} /> : null}
         {people?.length ? (
           <Card>{people.map((p) => (
             <Line key={p.id} title={p.email} text={p.joined ? "Has access" : "Invited"} end={busy === p.id ? "Removing" : "Remove"}
@@ -166,7 +170,7 @@ export default function BoxScreen() {
   }
   if (part === "power") {
     return (
-      <Page title="Turning the PC on" text="The box can turn a running PC off by itself. To turn it on, it needs one of these." back={back}
+      <Page title={POWER_SETUP_ROW} text="The box can turn a running PC off by itself. To turn it on, it needs one of these." back={back}
         foot={<Button label="Save" busy={busy === "save"} off={!power} onPress={() => { void run("save", async () => {
           setPower(await power_("/kvm/power/setup", { cable, mac: mac.trim() }));
           back();
@@ -197,7 +201,15 @@ export default function BoxScreen() {
               <Line key={m.id} title={m.title} text={m.text || undefined} end={busy === m.id ? "Saving" : hotspot.mode === m.id ? "✓" : ""}
                 onPress={() => { void run(m.id, async () => setHotspot(await besideBox(box.name, (b) => b.setHotspot(m.id)))); }} />))}</Card>
             {hotspot.mode === "off" ? null : (
-              <Card><Line title="Wi-Fi name" end={hotspot.ssid} /><Line title="Password" end={hotspot.password} /></Card>
+              <>
+                <Card>
+                  <Line title={hotspot.active ? "The box's Wi-Fi is on" : "The box's Wi-Fi is off now"}
+                    text={hotspot.active ? "Join it in the phone's Wi-Fi settings" : hotspot.mode === "auto" ? "It comes on when the box has no Wi-Fi" : undefined} />
+                  <Line title="Wi-Fi name" end={hotspot.ssid} />
+                  <Line title="Password" end={hotspot.password} />
+                </Card>
+                <Note>The picture is not encrypted on the box's own Wi-Fi. Only people who know this password can join it.</Note>
+              </>
             )}
           </>
         ) : busy ? <Note>Connecting by Bluetooth. Stay next to the box.</Note> : null}
@@ -208,8 +220,8 @@ export default function BoxScreen() {
     <Page title={title} text={box.online ? "Box online" : "Box offline"} back={() => router.back()}>
       {problem ? <Problem>{problem}</Problem> : null}
       <Card>
-        <Line title="People" text="Give others access to this PC" end={people ? `${people.length || "Only you"}  ›` : "›"} onPress={() => show("people")} />
-        <Line title="Turning the PC on" text="Power cable or network" end="›" onPress={openPower} />
+        <Line title="People" text="Give others access to this PC" end={people ? `${people.length || "Only you"}  ›` : "›"} onPress={openPeople} />
+        <Line title={POWER_SETUP_ROW} text="Power cable or network" end="›" onPress={openPower} />
         <Line title="Keep it running" text="Turn it back on, start AI tools" end="›" onPress={() => router.push({ pathname: "/pc-keep", params: { id: box.id } })} />
         <Line title="Internet" text="Home, SIM and the PC's cable" end="›" onPress={openNetwork} />
         <Line title="Box hotspot" text="For places without Wi-Fi" end="›" onPress={openHotspot} />
@@ -223,9 +235,11 @@ export default function BoxScreen() {
         { text: "Cancel", style: "cancel" },
         { text: "Remove", style: "destructive", onPress: () => { void run("remove", async () => {
           // Only from the account: the box keeps its software, so it can be set up again.
+          const stop = new AbortController();
+          const timer = setTimeout(() => stop.abort(), 15000); // a fetch has no time limit of its own
           const res = await fetch(`${getConvexSiteUrlSync()}/devices/remove`, {
-            method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ deviceId: box.id }),
-          }).catch(() => null);
+            method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ deviceId: box.id }), signal: stop.signal,
+          }).catch(() => null).finally(() => clearTimeout(timer));
           if (!res?.ok) throw new Error("The box was not removed. Check the phone's internet and try again.");
           await refreshDevices();
           router.replace("/pcs");

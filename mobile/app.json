@@ -33,20 +33,6 @@
             ]
           }
         ],
-        "UIApplicationShortcutItems": [
-          {
-            "UIApplicationShortcutItemType": "io.yaver.mobile.dogfood",
-            "UIApplicationShortcutItemTitle": "Dogfood",
-            "UIApplicationShortcutItemSubtitle": "Open Yaver Dogfood",
-            "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypeCompose"
-          },
-          {
-            "UIApplicationShortcutItemType": "io.yaver.mobile.carVoice",
-            "UIApplicationShortcutItemTitle": "Car Voice Runtime",
-            "UIApplicationShortcutItemSubtitle": "Start a hands-free Yaver task",
-            "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypeAudio"
-          }
-        ],
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true,
           "_comment_NSAllowsLocalNetworking": "REMOVED DELIBERATELY 2026-08-03: Apple IGNORES NSAllowsArbitraryLoads when NSAllowsLocalNetworking is present, so setting both left the arbitrary-loads flag INERT and kept 100.64/10 (Tailscale/Mesh CGNAT) blocked. Proven by experiment on visionOS. expo prebuild regenerates Info.plist from this file, so the two MUST agree or the next prebuild silently undoes the fix."
@@ -58,10 +44,10 @@
         "NSPhotoLibraryUsageDescription": "Yaver uses photos you select to attach images to tasks or privately recognize an API token on this device. Credential images and recognized text are not uploaded by the scanner.",
         "NSLocationWhenInUseUsageDescription": "Yaver provides location access to apps you run for testing.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Yaver provides location access to apps you run for testing.",
-        "NSBluetoothAlwaysUsageDescription": "Yaver provides Bluetooth access to apps you run for testing.",
-        "NSBluetoothPeripheralUsageDescription": "Yaver provides Bluetooth access to apps you run for testing.",
+        "NSBluetoothAlwaysUsageDescription": "Yaver uses Bluetooth to find your Yaver Box next to you and to set up its Wi-Fi.",
+        "NSBluetoothPeripheralUsageDescription": "Yaver uses Bluetooth to find your Yaver Box next to you and to set up its Wi-Fi.",
         "NSMotionUsageDescription": "Yaver provides motion sensor access to apps you run for testing.",
-        "NSLocalNetworkUsageDescription": "Yaver discovers your Mac on the same Wi-Fi so your phone can connect directly for lowest-latency, end-to-end encrypted control of your AI coding sessions.",
+        "NSLocalNetworkUsageDescription": "Yaver connects directly to your Yaver Box on the same Wi-Fi, or on the box's own Wi-Fi, to show your PC's screen and send keys without internet.",
         "NSBonjourServices": [
           "_yaver._udp",
           "_yaver._tcp"

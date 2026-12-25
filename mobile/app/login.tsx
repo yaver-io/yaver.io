@@ -380,7 +380,7 @@ export default function LoginScreen() {
         const probe = await passkeyHasCredential(getConvexSiteUrl(), email.trim());
         if (probe && probe.emailRegistered && !probe.hasPasskey) {
           setEmailError(
-            "No passkey on this account yet. Sign in with Apple / Google / Email below, then enable passkey from Settings.",
+            "No passkey on this account yet. Sign in with Apple / Google / Email below, then add a passkey under Me.",
           );
           return;
         }
@@ -406,7 +406,7 @@ export default function LoginScreen() {
         // User dismissed the platform sheet — silent.
       } else if (e instanceof PasskeyNoCredential) {
         setEmailError(
-          "No passkey found on this device. Sign in with Apple / Google / Email below, then enable passkey from Settings.",
+          "No passkey found on this device. Sign in with Apple / Google / Email below, then add a passkey under Me.",
         );
       } else if (e instanceof PasskeyMisconfigured) {
         Alert.alert("Passkey setup issue", e.message);

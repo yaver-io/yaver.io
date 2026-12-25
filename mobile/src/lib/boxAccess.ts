@@ -20,7 +20,10 @@ const FAILED: Record<string, string> = {
   NO_INVITATION: "This invitation is no longer open.",
   NO_ACCESS: "You no longer have access to this box.",
   SIGNED_OUT: "Sign in again.",
+  NO_EMAIL: "This account has no e-mail address. Sign in with the address the invitation was sent to.",
+  LINK_NOT_SENT: "The link was not sent. Try again in a minute.",
 };
+const SERVER_MS = 15000;
 export class AccessError extends Error {
   readonly code: string;
   constructor(code: string) { super(FAILED[code] ?? "No connection. Check the phone's internet and try again."); this.code = code; }
@@ -29,14 +32,46 @@ export class AccessError extends Error {
 export async function askBoxServer<T>(site: string, token: string | null, body: object): Promise<T> {
   let res: Response;
   let reply: any = null;
+  // Never waits for ever: a fetch has no time limit of its own.
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), SERVER_MS);
   try {
     res = await fetch(`${site}/box`, {
-      method: "POST", headers: { Authorization: `Bearer ${token ?? ""}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+      method: "POST", headers: { Authorization: `Bearer ${token ?? ""}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: stop.signal,
     });
     reply = await res.json().catch(() => null);
-  } catch { throw new AccessError("OFFLINE"); }
+  } catch { throw new AccessError("OFFLINE"); } finally { clearTimeout(timer); }
   if (!res.ok || !reply?.ok) throw new AccessError(res.status === 401 ? "SIGNED_OUT" : reply?.code ?? "OFFLINE");
   return reply as T;
+}
+
+/** Invitations show only for an address that was confirmed. This sends the
+ *  confirmation link again. "already" = the address is confirmed by now. */
+export async function sendProofLink(site: string, token: string | null): Promise<"sent" | "already"> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), SERVER_MS);
+  let res: Response;
+  let reply: any = null;
+  try {
+    res = await fetch(`${site}/auth/verify-email/request`, {
+      method: "POST", headers: { Authorization: `Bearer ${token ?? ""}`, "Content-Type": "application/json" }, body: "{}", signal: stop.signal,
+    });
+    reply = await res.json().catch(() => null);
+  } catch { throw new AccessError("OFFLINE"); } finally { clearTimeout(timer); }
+  if (res.status === 401) throw new AccessError("SIGNED_OUT");
+  if (reply?.alreadyVerified) return "already";
+  if (!res.ok || !reply?.ok) throw new AccessError(reply?.error === "NO_EMAIL_ON_ACCOUNT" ? "NO_EMAIL" : "LINK_NOT_SENT");
+  return "sent";
+}
+
+/** What Home says while invitations are hidden. */
+export function proofLine(email: string | null | undefined): { title: string; text: string } {
+  return {
+    title: "Confirm your e-mail address",
+    text: email
+      ? `Invitations to other people's PCs show after that. Open the link we sent to ${email}.`
+      : "Invitations to other people's PCs show after that. Open the link we sent you.",
+  };
 }
 
 const FRESH_MS = 3 * 60_000;
@@ -106,4 +141,13 @@ export class SharedBoxWay implements BoxWay {
       });
     } finally { clearTimeout(timer); }
   }
+}
+
+/** Why the list of my boxes did not come, in plain words. "" = it came. */
+export function listProblem(error: string | null | undefined): string {
+  if (!error || !/request failed/i.test(error)) return "";
+  const status = error.match(/HTTP (\d{3})/)?.[1];
+  if (status === "401" || status === "403") return "Your boxes did not load. Sign in again.";
+  if (status) return `Your boxes did not load. Our server answered with an error (${status}). Try again in a minute.`;
+  return "Your boxes did not load. Check the phone's internet.";
 }

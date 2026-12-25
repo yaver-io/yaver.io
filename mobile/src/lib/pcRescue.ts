@@ -97,6 +97,10 @@ export function moveAction(dx: number, dy: number): { action: KvmAction | null; 
 /** What the screen does next after the box refuses control. */
 export type ControlProblem = { code: string; message: string; retry: boolean };
 
+/** The row in the box settings that the power messages point to. The box
+ *  screen shows its row under this same name, so the two cannot drift. */
+export const POWER_SETUP_ROW = "Turning the PC on";
+
 const PROBLEMS: Record<string, { message: string; retry: boolean }> = {
   KVM_TAKEN_OVER: { message: "Another device controls this PC now.", retry: false },
   KVM_LOCAL_ARM_REQUIRED: { message: "Press the button on the USB stick to allow control for 60 seconds, or hold it for 3 seconds to always allow this box.", retry: true },
@@ -110,7 +114,7 @@ const PROBLEMS: Record<string, { message: string; retry: boolean }> = {
   KVM_KEY_UNSUPPORTED: { message: "The USB stick's software is too old for this key. Update it.", retry: false },
   KVM_ACTION_UNSUPPORTED: { message: "The USB stick's software is too old for this. Update it.", retry: false },
   KVM_KEYS_ONLY: { message: "The PC is in its BIOS, which only listens to keys. Use the arrows and Enter.", retry: false },
-  KVM_POWER_DID_NOT_WAKE: { message: "The PC did not wake up. Add the power cable or its network address under Power in the box settings.", retry: false },
+  KVM_POWER_DID_NOT_WAKE: { message: `The PC did not wake up. Add the power cable or its network address under "${POWER_SETUP_ROW}" in the box settings.`, retry: false },
   KVM_TEXT_LAYOUT_UNSUPPORTED: { message: "The USB stick can't type one of these characters.", retry: false },
   KVM_CAPTURE_NO_FRAME: { message: "No picture. Check the HDMI cable and that the PC is on.", retry: true },
   KVM_CAPTURE_START_FAILED: { message: "The capture card didn't start. Unplug it and plug it in again.", retry: true },
@@ -119,7 +123,7 @@ const PROBLEMS: Record<string, { message: string; retry: boolean }> = {
   KVM_POWER_ALREADY_ON: { message: "The PC is already on.", retry: false },
   KVM_POWER_ALREADY_OFF: { message: "The PC is already off or asleep.", retry: false },
   KVM_POWER_BUSY: { message: "The box is still busy with the last power action.", retry: false },
-  KVM_POWER_NO_WAY_ON: { message: "The box cannot turn this PC on yet. Set it up under Power in the box settings.", retry: false },
+  KVM_POWER_NO_WAY_ON: { message: `The box cannot turn this PC on yet. Set it up under "${POWER_SETUP_ROW}" in the box settings.`, retry: false },
   KVM_POWER_NO_CABLE: { message: "This needs the power cable.", retry: false },
   KVM_POWER_STICK_NEEDED: { message: "The USB stick doesn't answer, so the box can't tell if the PC is on.", retry: false },
   KVM_POWER_STILL_ON: { message: "The PC did not turn off. It may be asking about open programs. Look at its screen.", retry: false },
@@ -128,6 +132,13 @@ const PROBLEMS: Record<string, { message: string; retry: boolean }> = {
   KVM_POWER_BAD_ADDRESS: { message: "A network address looks like 01:23:45:67:89:ab.", retry: false },
   KVM_POWER_UNSURE: { message: "The box can't see whether the PC is on.", retry: false },
   KVM_CAPTURE_DEVICE_NOT_FOUND: { message: "The box can't find its capture card.", retry: true },
+  // What the box types and reads by itself (list of programs, stop a program).
+  KVM_RUN_BUSY: { message: "The box is still typing something else on the PC. Wait until it is done.", retry: false },
+  KVM_RUN_STOPPED: { message: "The box stopped before it finished. Look at the PC's screen before you try again.", retry: false },
+  KVM_READ_EMPTY: { message: "The list is not on the picture. Is the PC signed in? Look at its screen.", retry: false },
+  KVM_READ_FAILED: { message: "The box could not read the picture. Try again.", retry: false },
+  KVM_READ_UNAVAILABLE: { message: "This box cannot read text from the picture yet. Update the box, or read the list on the PC's screen.", retry: false },
+  KVM_RECIPE_UNKNOWN: { message: "This box's software is too old for this. Update the box.", retry: false },
 };
 
 /** Box errors carry the stick's code inside the text, e.g.

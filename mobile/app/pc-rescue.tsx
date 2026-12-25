@@ -36,8 +36,9 @@ const HEARTBEAT_MS = 4000; // the stick drops a session after 10 s of silence
 const RETRY_MS = 2500;
 const MENU_KEYS = ["esc", "tab", "space", "f10", "pageup", "pagedown"];
 type Panel = "open" | "mouse" | "keys" | "start";
+// Keys and mouse come first: they work on every PC, also before its system starts.
 const PANELS: { id: Panel; label: string }[] = [
-  { id: "open", label: "Open" }, { id: "mouse", label: "Mouse" }, { id: "keys", label: "Keys" }, { id: "start", label: "Start-up" },
+  { id: "keys", label: "Keys" }, { id: "mouse", label: "Mouse" }, { id: "start", label: "Start-up" }, { id: "open", label: "Open" },
 ];
 
 class KvmError extends Error {
@@ -198,7 +199,7 @@ export default function PcRescueScreen() {
   const [problem, setProblem] = useState<ControlProblem | null>(null);
   const [mods, setMods] = useState<Modifier[]>([]);
   const [text, setText] = useState("");
-  const [panel, setPanel] = useState<Panel>("open");
+  const [panel, setPanel] = useState<Panel>("keys");
   const [setup, setSetup] = useState<PcSetup>(DEFAULT_SETUP);
   const [running, setRunning] = useState<string | null>(null);
   const [holding, setHolding] = useState(false);
@@ -706,6 +707,11 @@ export default function PcRescueScreen() {
 
         {panel === "open" ? (
           <View style={styles.step}>
+            <Pressable accessibilityRole="button" disabled={!connected} accessibilityState={{ disabled: !connected }}
+              onPress={() => router.push({ pathname: "/pc-running", params: shared ? { shared, name: sharedName ?? "" } : direct ? { direct, name: sharedName ?? "" } : { id: deviceId ?? "" } })}
+              style={[styles.key, { borderColor: c.border, backgroundColor: c.bgCard, opacity: connected ? 1 : 0.45, alignSelf: "flex-start" }]}>
+              <Text style={[styles.keyText, { color: c.textPrimary }]}>What is running  ›</Text>
+            </Pressable>
             <Text style={[styles.label, { color: c.textPrimary }]}>Open on the PC</Text>
             <View style={styles.pick}>
               {OPEN_LIST.map((o) => key(running === o.id ? "Opening…" : o.label, () => { void runSteps(o.id, openSteps(o.id, setup)); }, running === o.id, o.id))}
@@ -716,7 +722,7 @@ export default function PcRescueScreen() {
             </View>
             <Text style={[styles.label, { color: c.textPrimary }]}>Check the PC</Text>
             <View style={styles.pick}>
-              {CHECK_LIST.map((k) => key(k.label, () => { void runSteps(k.id, checkSteps(k.id, setup)); }, running === k.id, `check-${k.id}`))}
+              {CHECK_LIST.filter((k) => k.id !== "tasks").map((k) => key(k.label, () => { void runSteps(k.id, checkSteps(k.id, setup)); }, running === k.id, `check-${k.id}`))}
             </View>
             <Text style={[styles.label, { color: c.textPrimary }]}>This PC runs</Text>
             <View style={styles.pick}>{PC_SYSTEMS.map((o) => choice(o.label, setup.os === o.id, () => changeSetup({ ...setup, os: o.id })))}</View>

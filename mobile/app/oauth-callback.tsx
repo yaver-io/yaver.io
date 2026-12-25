@@ -6,6 +6,8 @@ import { useAuth } from "../src/context/AuthContext";
 import { resumePendingDeviceApproval } from "../src/lib/pendingDeviceApproval";
 import { useRouteParamsCompat } from "../src/lib/useRouteParamsCompat";
 import { YaverAppIcon } from "../src/components/YaverAppIcon";
+import { useColors } from "../src/context/ThemeContext";
+import { BLUE } from "../src/components/HomeKit";
 
 // OAuth deep-link landing page.
 //
@@ -37,6 +39,7 @@ export default function OAuthCallbackScreen() {
     intent?: string;
   }>();
   const { login } = useAuth();
+  const c = useColors();
   const navigated = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,7 +85,7 @@ export default function OAuthCallbackScreen() {
           router.replace("/");
         } catch (e: unknown) {
           const msg = e instanceof Error ? e.message : String(e);
-          setError(msg || "Sign-in failed for an unknown reason.");
+          setError(msg || "Sign-in did not work. Go back and try again.");
         }
         return;
       }
@@ -102,53 +105,36 @@ export default function OAuthCallbackScreen() {
         return;
       }
 
-      setError("OAuth callback opened without a token in the URL. The browser may have stripped the query string.");
+      setError("The sign-in page came back without your sign-in. Go back and try again.");
     })();
   }, [params, login]);
 
   if (error) {
     return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: "#000",
-          paddingHorizontal: 24,
-        }}
-      >
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: c.bg, paddingHorizontal: 24 }}>
         <YaverAppIcon size={72} style={{ marginBottom: 20 }} />
-        <Text style={{ color: "#f87171", fontSize: 16, fontWeight: "600", marginBottom: 12 }}>
-          Sign-in failed
+        <Text style={{ color: c.textPrimary, fontSize: 22, fontWeight: "700", marginBottom: 12 }}>
+          Sign-in did not work
         </Text>
-        <Text
-          style={{ color: "#d1d5db", fontSize: 14, textAlign: "center", marginBottom: 24 }}
-          selectable
-        >
+        <Text style={{ color: c.textMuted, fontSize: 16, lineHeight: 22, textAlign: "center", marginBottom: 24 }} selectable>
           {error}
         </Text>
         <Pressable
+          accessibilityRole="button"
           onPress={() => router.replace("/login")}
-          style={{
-            backgroundColor: "#1f2937",
-            paddingHorizontal: 20,
-            paddingVertical: 10,
-            borderRadius: 8,
-            borderColor: "#374151",
-            borderWidth: 1,
-          }}
+          style={{ backgroundColor: BLUE, minHeight: 54, borderRadius: 27, paddingHorizontal: 24, alignItems: "center", justifyContent: "center" }}
         >
-          <Text style={{ color: "#e5e7eb", fontSize: 14 }}>Back to login</Text>
+          <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>Back to sign-in</Text>
         </Pressable>
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#000" }}>
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: c.bg }}>
       <YaverAppIcon size={72} style={{ marginBottom: 20 }} />
-      <ActivityIndicator size="small" color="#818cf8" />
-      <Text style={{ color: "#9ca3af", marginTop: 12, fontSize: 14 }}>Returning to Yaver…</Text>
+      <ActivityIndicator size="small" color={BLUE} />
+      <Text style={{ color: c.textMuted, marginTop: 12, fontSize: 16 }}>Returning to Yaver…</Text>
     </View>
   );
 }
