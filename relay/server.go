@@ -791,7 +791,7 @@ func (s *RelayServer) validateAndResolveViaConvexE(pw, action, deviceID, token s
 	}
 	body, _ := json.Marshal(payload)
 	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Post(url, "application/json", strings.NewReader(string(body)))
+	resp, err := postToBackendAsRelay(client, url, body)
 	if err != nil {
 		log.Printf("[RELAY] Convex validation error: %v", err)
 		return "", false, false, "", "", errAuthBackendUnavailable
@@ -858,7 +858,7 @@ func (s *RelayServer) resolveSigViaConvex(signerDeviceID, targetDeviceID string)
 		"targetDeviceId": targetDeviceID,
 	})
 	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Post(url, "application/json", strings.NewReader(string(body)))
+	resp, err := postToBackendAsRelay(client, url, body)
 	if err != nil {
 		return sigResolution{}, false
 	}
