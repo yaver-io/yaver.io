@@ -33,6 +33,39 @@ Stick firmware (needs PlatformIO): `scripts/build-physical-kvm-release.sh`. Resu
 
 ## 3. Make the box
 
+### 3a. From the ready image (preferred)
+
+`scripts/build-box-image.sh` (25.12.2026) makes a Raspberry Pi 4 image with the box already
+installed: Raspberry Pi OS Lite 64-bit (pinned and checksum-checked), the agent for
+linux-arm64, everything `install-box.sh` installs (tesseract-ocr included), the box services
+enabled, `YAVER_BOX=1`, Wi-Fi unblocked and Bluetooth on. On first boot it waits for the phone
+over Bluetooth; there is no user, password or Wi-Fi to type into Imager. This replaces the note
+at the top about "no ready box image": `scripts/build-pi-image.sh` is still the old one, this is
+the new one.
+
+1. Build it on the Mac (needs Go, Colima, about 14 GB free on the work disk, about an hour):
+   ```sh
+   scripts/build-box-image.sh --work-dir /Volumes/<big disk>/box-image
+   # optional: --ssh-key ~/.ssh/id_ed25519.pub adds a login "box" with that key only
+   ```
+   On Linux it runs the same steps directly (with sudo). The result is
+   `<work-dir>/out/yaver-box-<version>-rpi4-arm64.img.xz` and its `.sha256`; the script prints the
+   flash command at the end.
+2. Flash it to the SD card with that command, or with Raspberry Pi Imager: "Use custom", pick the
+   `.img.xz`, and choose **No** when Imager offers OS customisation (customisation would add a
+   user and a Wi-Fi the box does not need).
+3. Put the card in the Pi, plug in the capture card and the stick, power on, and add the box with
+   the phone (section 5). Without `--ssh-key` there is no login on the box at all.
+4. With `--ssh-key`, check on the Pi after the phone set up Wi-Fi:
+   ```sh
+   systemctl is-active yaver-physical-kvm yaver-box-setup yaver-box-screen
+   systemctl show yaver-physical-kvm -p Environment   # must contain YAVER_BOX=1
+   tesseract --version                                # must print a version
+   curl -s -m 20 localhost:18080/info                 # must answer
+   ```
+
+### 3b. By hand, on top of Raspberry Pi OS
+
 1. Flash **Raspberry Pi OS Lite 64-bit (Bookworm or newer)** to the SD card with Raspberry Pi
    Imager. In its settings turn on SSH and give it your Wi-Fi, so you can reach it the first time.
 2. Copy and install:
@@ -43,13 +76,7 @@ Stick firmware (needs PlatformIO): `scripts/build-physical-kvm-release.sh`. Resu
    sudo ./yaver-box/install-box.sh ./yaver-agent-linux-arm64
    sudo reboot
    ```
-3. After the restart, check on the Pi:
-   ```sh
-   systemctl is-active yaver-physical-kvm yaver-box-setup yaver-box-screen
-   systemctl show yaver-physical-kvm -p Environment   # must contain YAVER_BOX=1
-   tesseract --version                                # must print a version
-   curl -s -m 20 localhost:18080/info                 # must answer
-   ```
+3. After the restart, run the checks of 3a step 4.
 
 ## 4. Make the stick
 
