@@ -1,0 +1,109 @@
+{
+  "comment": "Shared test vectors for the Yaver Box grant. Public keys and signed examples only; the signing keys were discarded. Made by signin/grant_vectors_test.go.",
+  "encoding": "token = \"v1.\" + b64url(payloadJSON) + \".\" + b64url(Ed25519(sign over ASCII \"yaver-box-grant-v1.\" + b64url(payloadJSON))); b64url has no padding; times are unix seconds; valid when issuedAt - skewSeconds \u003c= now \u003c expiresAt and expiresAt - issuedAt \u003c= maxLifetimeSeconds",
+  "header": "X-Yaver-Box-Grant",
+  "skewSeconds": 30,
+  "maxLifetimeSeconds": 300,
+  "publicKeys": [
+    "EwzJj7xoO41ZfR97r5EH7mVRitxK37xb3loI9uykfE8",
+    "TYdD8O2KoCBhrG0zhj9Tm3JU4TzMeNFIbsEDcl7HOq4"
+  ],
+  "vectors": [
+    {
+      "name": "owner",
+      "token": "v1.eyJib3hJZCI6ImJveC1leGFtcGxlLTAwMDEiLCJsYWJlbCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwidXNlcklkIjoidXNlci1vd25lciIsInJvbGUiOiJvd25lciIsInNoYXJlSWQiOiIiLCJjbGllbnRLZXkiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwiaXNzdWVkQXQiOjE3OTgwMDAwMDAsImV4cGlyZXNBdCI6MTc5ODAwMDMwMH0.1tKC146oYb58VNCgZprZBDCu1p9iwM-jr2H0R_N4OlalogXQvfivmrlXs6fU-R0pKXACBTVjhdALUrw_Ijq7CA",
+      "now": 1798000010,
+      "valid": true,
+      "grant": {
+        "boxId": "box-example-0001",
+        "label": "0123456789abcdef0123456789abcdef",
+        "userId": "user-owner",
+        "role": "owner",
+        "shareId": "",
+        "clientKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "issuedAt": 1798000000,
+        "expiresAt": 1798000300
+      }
+    },
+    {
+      "name": "guest, with characters JSON escapes",
+      "token": "v1.eyJib3hJZCI6ImJveC1leGFtcGxlLTAwMDEiLCJsYWJlbCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwidXNlcklkIjoidXNlci1ndWVzdCBcdTAwM2NcdTAwMjZcdTAwM2Ugw6ciLCJyb2xlIjoiZ3Vlc3QiLCJzaGFyZUlkIjoiZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTAiLCJjbGllbnRLZXkiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwiaXNzdWVkQXQiOjE3OTgwMDAwMDAsImV4cGlyZXNBdCI6MTc5ODAwMDMwMH0.FoSU5uqXtBEKcTC6LNH6hD1Zo16u7pIDNOu-9iaa13BalEJSdFUIihc3CxqnJwfpNx4OxFKs-u3R31LsYaEfBw",
+      "now": 1798000299,
+      "valid": true,
+      "grant": {
+        "boxId": "box-example-0001",
+        "label": "0123456789abcdef0123456789abcdef",
+        "userId": "user-guest \u003c\u0026\u003e ç",
+        "role": "guest",
+        "shareId": "fedcba9876543210fedcba9876543210",
+        "clientKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "issuedAt": 1798000000,
+        "expiresAt": 1798000300
+      }
+    },
+    {
+      "name": "owner, within the allowed clock difference before issuedAt",
+      "token": "v1.eyJib3hJZCI6ImJveC1leGFtcGxlLTAwMDEiLCJsYWJlbCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwidXNlcklkIjoidXNlci1vd25lciIsInJvbGUiOiJvd25lciIsInNoYXJlSWQiOiIiLCJjbGllbnRLZXkiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwiaXNzdWVkQXQiOjE3OTgwMDAwMDAsImV4cGlyZXNBdCI6MTc5ODAwMDMwMH0.1tKC146oYb58VNCgZprZBDCu1p9iwM-jr2H0R_N4OlalogXQvfivmrlXs6fU-R0pKXACBTVjhdALUrw_Ijq7CA",
+      "now": 1797999970,
+      "valid": true,
+      "grant": {
+        "boxId": "box-example-0001",
+        "label": "0123456789abcdef0123456789abcdef",
+        "userId": "user-owner",
+        "role": "owner",
+        "shareId": "",
+        "clientKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "issuedAt": 1798000000,
+        "expiresAt": 1798000300
+      }
+    },
+    {
+      "name": "expired exactly at expiresAt",
+      "token": "v1.eyJib3hJZCI6ImJveC1leGFtcGxlLTAwMDEiLCJsYWJlbCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwidXNlcklkIjoidXNlci1vd25lciIsInJvbGUiOiJvd25lciIsInNoYXJlSWQiOiIiLCJjbGllbnRLZXkiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwiaXNzdWVkQXQiOjE3OTgwMDAwMDAsImV4cGlyZXNBdCI6MTc5ODAwMDMwMH0.1tKC146oYb58VNCgZprZBDCu1p9iwM-jr2H0R_N4OlalogXQvfivmrlXs6fU-R0pKXACBTVjhdALUrw_Ijq7CA",
+      "now": 1798000300,
+      "valid": false
+    },
+    {
+      "name": "used before it was issued",
+      "token": "v1.eyJib3hJZCI6ImJveC1leGFtcGxlLTAwMDEiLCJsYWJlbCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwidXNlcklkIjoidXNlci1vd25lciIsInJvbGUiOiJvd25lciIsInNoYXJlSWQiOiIiLCJjbGllbnRLZXkiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwiaXNzdWVkQXQiOjE3OTgwMDAwMDAsImV4cGlyZXNBdCI6MTc5ODAwMDMwMH0.1tKC146oYb58VNCgZprZBDCu1p9iwM-jr2H0R_N4OlalogXQvfivmrlXs6fU-R0pKXACBTVjhdALUrw_Ijq7CA",
+      "now": 1797999969,
+      "valid": false
+    },
+    {
+      "name": "payload changed, signature kept",
+      "token": "v1.eyJib3hJZCI6ImJveC1leGFtcGxlLTAwMDEiLCJsYWJlbCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwidXNlcklkIjoidXNlci1ndWVzdCBcdTAwM2NcdTAwMjZcdTAwM2Ugw6ciLCJyb2xlIjoiZ3Vlc3QiLCJzaGFyZUlkIjoiZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTAiLCJjbGllbnRLZXkiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwiaXNzdWVkQXQiOjE3OTgwMDAwMDAsImV4cGlyZXNBdCI6MTc5ODAwMDMwMH0.1tKC146oYb58VNCgZprZBDCu1p9iwM-jr2H0R_N4OlalogXQvfivmrlXs6fU-R0pKXACBTVjhdALUrw_Ijq7CA",
+      "now": 1798000010,
+      "valid": false
+    },
+    {
+      "name": "signed by a key that is not ours",
+      "token": "v1.eyJib3hJZCI6ImJveC1leGFtcGxlLTAwMDEiLCJsYWJlbCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwidXNlcklkIjoidXNlci1vd25lciIsInJvbGUiOiJvd25lciIsInNoYXJlSWQiOiIiLCJjbGllbnRLZXkiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwiaXNzdWVkQXQiOjE3OTgwMDAwMDAsImV4cGlyZXNBdCI6MTc5ODAwMDMwMH0.lwaj1ykYvXTNeZoqHjy25oP5CHrQTVP-nJC_Aq6vsU4XU1UCqMxL3jWBLuoceW3Mt7fjUIveWPpsJCp9etcqAQ",
+      "now": 1798000010,
+      "valid": false
+    },
+    {
+      "name": "signed without the domain prefix",
+      "token": "v1.eyJib3hJZCI6ImJveC1leGFtcGxlLTAwMDEiLCJsYWJlbCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwidXNlcklkIjoidXNlci1vd25lciIsInJvbGUiOiJvd25lciIsInNoYXJlSWQiOiIiLCJjbGllbnRLZXkiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwiaXNzdWVkQXQiOjE3OTgwMDAwMDAsImV4cGlyZXNBdCI6MTc5ODAwMDMwMH0.tMAZ9G2swuMZlahsD_jt8L-qHW52YoZ97njNnetLCuTNwUPb0R-QActNLx7tva3q_yWl-R4OCPMM8XiltSpcDQ",
+      "now": 1798000010,
+      "valid": false
+    },
+    {
+      "name": "lifetime longer than allowed",
+      "token": "v1.eyJib3hJZCI6ImJveC1leGFtcGxlLTAwMDEiLCJsYWJlbCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwidXNlcklkIjoidXNlci1vd25lciIsInJvbGUiOiJvd25lciIsInNoYXJlSWQiOiIiLCJjbGllbnRLZXkiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwiaXNzdWVkQXQiOjE3OTgwMDAwMDAsImV4cGlyZXNBdCI6MTc5ODAwMzYwMH0.SPgpjJpKACroZ0usO4mDpStZofZtrLy5DAbSsV-TNJvFYizXzqgRHiEmhFFr74YARytSgeYIFfwZlybIJ0BXCQ",
+      "now": 1798000010,
+      "valid": false
+    },
+    {
+      "name": "wrong version prefix",
+      "token": "v2.eyJib3hJZCI6ImJveC1leGFtcGxlLTAwMDEiLCJsYWJlbCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwidXNlcklkIjoidXNlci1vd25lciIsInJvbGUiOiJvd25lciIsInNoYXJlSWQiOiIiLCJjbGllbnRLZXkiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwiaXNzdWVkQXQiOjE3OTgwMDAwMDAsImV4cGlyZXNBdCI6MTc5ODAwMDMwMH0.1tKC146oYb58VNCgZprZBDCu1p9iwM-jr2H0R_N4OlalogXQvfivmrlXs6fU-R0pKXACBTVjhdALUrw_Ijq7CA",
+      "now": 1798000010,
+      "valid": false
+    },
+    {
+      "name": "padded base64",
+      "token": "v1.eyJib3hJZCI6ImJveC1leGFtcGxlLTAwMDEiLCJsYWJlbCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwidXNlcklkIjoidXNlci1vd25lciIsInJvbGUiOiJvd25lciIsInNoYXJlSWQiOiIiLCJjbGllbnRLZXkiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwiaXNzdWVkQXQiOjE3OTgwMDAwMDAsImV4cGlyZXNBdCI6MTc5ODAwMDMwMH0.1tKC146oYb58VNCgZprZBDCu1p9iwM-jr2H0R_N4OlalogXQvfivmrlXs6fU-R0pKXACBTVjhdALUrw_Ijq7CA==",
+      "now": 1798000010,
+      "valid": false
+    }
+  ]
+}

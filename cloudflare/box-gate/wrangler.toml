@@ -1,0 +1,25 @@
+# Yaver Box gate: the Worker in front of every box name.
+#
+# PLACEHOLDERS ONLY. Nothing in this file is a real account, zone, host name or
+# id, and none may be committed here. The real values are filled in at deploy
+# time on the owner's machine (see README.md). With the placeholders left in,
+# the Worker answers 404 to everything.
+#
+# It holds public keys only: no API token, no private key, no secret.
+
+name = "yaver-box-gate"
+main = "src/index.ts"
+compatibility_date = "2026-12-01" # VERIFY at deploy: a date the runtime supports, with Ed25519 in WebCrypto
+workers_dev = false
+
+# The route is added at deploy time, on the zone used only for boxes:
+# routes = [{ pattern = "*.<box-zone>/*", zone_name = "<box-zone>" }]
+
+[vars]
+BOX_ZONE = "<box-zone>"
+# One or two Ed25519 public keys (base64url), comma separated. Two during a key rotation.
+GRANT_PUBLIC_KEYS = "<grant-public-key>,<next-grant-public-key>"
+
+[[kv_namespaces]]
+binding = "BOX_CLOSED"
+id = "<closed-list-kv-namespace-id>"
