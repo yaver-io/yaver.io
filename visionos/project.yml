@@ -78,6 +78,10 @@ targets:
       # picker, no sheet, and no phone-sync to rescue it (boxes are device-local
       # UserDefaults). Shared, not copied, for the reason above.
       - path: ../tvos/YaverTV/AddBoxView.swift
+      # Box product (25.12.2026): the account's PCs and the box's PC routes,
+      # shared with the Apple TV so both call the same routes with the same words.
+      - path: ../tvos/YaverTV/Views/MachinePickerView.swift
+      - path: ../tvos/YaverTV/BoxLiveClient.swift
       # The browser-lane preview. visionOS shipped without it, so a headset
       # could reach a box, list its projects, and had no way to SEE one — while
       # the audit's own conclusion is that streamed pixels are the PRIMARY

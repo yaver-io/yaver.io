@@ -5,8 +5,12 @@
 // rather than maximised — a control surface you glance at, not a screen you
 // stare into.
 
+//
+// Box product (25.12.2026): after sign-in the headset shows the account's PCs
+// (VisionPCHome); a PC's screen opens in its own window ("pc"). The old coding
+// dashboard and the SSH entry are out of the navigation; their code stays.
+
 import SwiftUI
-import PlainSSH
 
 @main
 struct YaverVisionApp: App {
@@ -21,23 +25,28 @@ struct YaverVisionApp: App {
         // Tall enough that sign-in shows all three paths — and the fallback code —
         // without the user having to scroll to discover them.
         .defaultSize(width: 940, height: 860)
+
+        // The PC's screen, as its own window next to the list.
+        WindowGroup(id: VisionPCWindow.id) {
+            VisionPCWindow()
+                .environmentObject(store)
+                .preferredColorScheme(store.appearanceTheme == "light" ? .light : .dark)
+        }
+        .defaultSize(width: 1280, height: 820)
     }
 }
 
 struct RootView: View {
-    @State private var plainSSH = false
     @EnvironmentObject var store: YaverStore
 
     var body: some View {
         Group {
             if store.isAuthenticated {
-                VisionDashboardView()
+                VisionPCHome()
             } else {
                 VisionSignInView()
             }
         }
-        .safeAreaInset(edge: .bottom) { Button("SSH · no Yaver account required") { plainSSH = true }.padding(8) }
-        .sheet(isPresented: $plainSSH) { PlainSSHView(approvalBackend: Backend.convexSiteURL, approvalToken: store.token) }
         .task(id: store.token) {
             guard store.isAuthenticated else { return }
             await store.refreshAppearanceSettings()
