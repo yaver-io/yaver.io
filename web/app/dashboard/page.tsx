@@ -1381,8 +1381,11 @@ export default function DashboardPage() {
     // landed. Wait for the fetch to settle, and never redirect on an error —
     // a failed load is not evidence of a new user. See DEVICE_TRUTH.md F20.
     if (devicesLoading || devicesError) return;
+    // Somebody with no box yet has nothing to do here: My PCs says how to add
+    // one from the phone app. (This used to send them to a survey that told
+    // them to install a command-line program.)
     if (user?.surveyCompleted === false && devices.length === 0) {
-      router.replace("/survey");
+      router.replace("/pcs");
     }
   }, [devices.length, devicesLoading, devicesError, isAuthenticated, isLoading, router, user?.surveyCompleted]);
 
@@ -3604,11 +3607,9 @@ export default function DashboardPage() {
   // "network" tab itself stays a valid DashboardTab \u2014 Settings and ?tab=
   // deep links still open it.
   const tabs: { id: typeof activeTab; label: string; badge?: number }[] = ([
+    // Chat, Projects, Source and Studio belong to the earlier product. Their
+    // code and their ?tab= links stay; they are only out of the navigation.
     { id: "devices", label: "Devices" },
-    { id: "chat", label: "Chat" },
-    { id: "projects", label: "Projects" },
-    { id: "git", label: "Source" },
-    { id: "runtime", label: "Studio" },
     { id: "downloads", label: "Downloads" },
   ] as { id: typeof activeTab; label: string; badge?: number }[]).filter(
     (t) =>
@@ -3671,11 +3672,15 @@ export default function DashboardPage() {
 
           {/* Nav */}
           <nav className="flex flex-col gap-[2px]">
+            <a
+              href="/pcs"
+              className="relative flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-surface-400 transition-colors hover:bg-surface-800/60 hover:text-surface-200"
+            >
+              <NavIcon id="devices" className="h-4 w-4 shrink-0" />
+              <span>My PCs</span>
+            </a>
 	            {([
 	              { id: "devices",  label: "Devices" },
-	              { id: "chat",     label: "Chat" },
-	              { id: "projects", label: "Projects" },
-	              { id: "runtime", label: "Studio" },
 	              { id: "downloads", label: "Downloads" },
 	            ] as const).map((it) => (
               <button

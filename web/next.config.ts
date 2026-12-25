@@ -29,6 +29,12 @@ const nextConfig: NextConfig = {
       { source: "/remote-ai-coding-agent", destination: "/", permanent: true },
       // Marketing of the old coding product. Temporary, the pages are still in the repo.
       ...["/blog", "/apps", "/games", "/integrations"].map((source) => ({ source, destination: "/", permanent: false })),
+      // Pages of the old coding product (a cloud machine sold as "a Yaver box", a
+      // headset workspace, coding from the browser). Temporary, the pages are still in the repo.
+      ...["/launch", "/coding", "/vibing", "/studio", "/studio/:path*", "/spatial", "/spatial/:path*"].map((source) => ({ source, destination: "/", permanent: false })),
+      // The sign-up survey told a buyer to install a command-line program. My PCs
+      // says how to add a box from the phone app instead.
+      { source: "/survey", destination: "/pcs", permanent: false },
       // The dashboard's voice settings still link to this one post.
       { source: "/blog/:slug((?!stt-tts-voice-local-byok$).*)", destination: "/", permanent: false },
     ];

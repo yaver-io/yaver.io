@@ -5,8 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { startAuthentication, startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { CONVEX_URL } from "@/lib/constants";
-import { hasRegisteredMachine } from "@/lib/onboarding";
-import { sanitizeReturnTo } from "@/lib/oauth";
+import { SIGNED_IN_HOME, signInDestination } from "@/lib/signInNext";
 import {
   normalizePrivateVpsUrl,
   privateVpsUrlFromQr,
@@ -137,7 +136,9 @@ function AuthContent() {
   const error = params.get("error");
   const client = params.get("client") || "web";
   const isSdkPopup = client === "sdk";
-  const returnUrl = sanitizeReturnTo(params.get("return"));
+  // Pages send their own path as `return`; older ones as `next`. Both are read,
+  // and only a path on this site is accepted (lib/signInNext.ts).
+  const returnUrl = signInDestination(params);
   const isDeviceAuth = !!returnUrl && returnUrl.startsWith("/auth/device");
   const pendingDeviceCode = isDeviceAuth ? new URLSearchParams(returnUrl.split("?")[1] || "").get("code") : null;
 
@@ -216,28 +217,8 @@ function AuthContent() {
       return;
     }
 
-    try {
-      const res = await fetch(`${CONVEX_URL}/auth/validate`, {
-        method: "GET",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const raw = data.user ?? data;
-        if (!(raw?.surveyCompleted ?? false)) {
-          if (await hasRegisteredMachine(token)) {
-            window.location.href = "/dashboard";
-            return;
-          }
-          window.location.href = "/survey";
-          return;
-        }
-      }
-    } catch {
-      // Best-effort check. Fall back to dashboard when validation fails.
-    }
-
-    window.location.href = "/dashboard";
+    // Everybody lands on My PCs. With no box yet, that page says how to add one.
+    window.location.href = SIGNED_IN_HOME;
   };
 
   const handlePasskeyLogin = async () => {

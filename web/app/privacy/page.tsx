@@ -19,8 +19,9 @@ export default function PrivacyPolicyPage() {
 
       <div className="prose-legal space-y-6 text-sm leading-relaxed text-surface-400">
         <p>
-          Yaver is a peer-to-peer development tool that lets you use Claude AI from any device,
-          connecting directly to your development machines. This Privacy Policy describes our
+          Yaver is a box that you place next to a PC, so that you can see the PC&apos;s real
+          screen and use its keyboard, mouse and power from another device. Yaver has no
+          artificial intelligence of its own. This Privacy Policy describes our
           policies and procedures on the collection, use, and disclosure of your information
           when you use the Service and tells you about your privacy rights and how the law
           protects you.
@@ -46,7 +47,7 @@ export default function PrivacyPolicyPage() {
         <ul className="list-disc space-y-2 pl-6">
           <li><strong className="text-surface-300">Account</strong> means a unique account created for you to access our Service or parts of our Service.</li>
           <li><strong className="text-surface-300">Affiliate</strong> means an entity that controls, is controlled by, or is under common control with a party, where &ldquo;control&rdquo; means ownership of 50% or more of the shares, equity interest, or other securities entitled to vote for election of directors or other managing authority.</li>
-          <li><strong className="text-surface-300">Application</strong> means the software programs provided by the Company, including the Yaver mobile app, desktop agent, and CLI tool.</li>
+          <li><strong className="text-surface-300">Application</strong> means the software programs provided by the Company, including the Yaver mobile app, the Yaver desktop app, and the software on the Yaver Box.</li>
           <li><strong className="text-surface-300">Company</strong> (referred to as either &ldquo;the Company&rdquo;, &ldquo;We&rdquo;, &ldquo;Us&rdquo;, or &ldquo;Our&rdquo; in this Agreement) refers to SIMKAB ELEKTRIK, Yunus Emre Mah. Adalar Sokak No:12 Sancaktepe/Istanbul.</li>
           <li><strong className="text-surface-300">Country</strong> refers to: Turkey</li>
           <li><strong className="text-surface-300">Device</strong> means any device that can access the Service such as a computer, a cellphone, or a digital tablet.</li>
@@ -62,13 +63,14 @@ export default function PrivacyPolicyPage() {
           Privacy-First Architecture
         </h2>
         <p>
-          Yaver is designed with a local-first architecture. Your source files, runner processes,
-          and durable task output remain on the machine doing the work. The hosted control plane
-          stores account, device, service, and synchronization metadata. Transport behavior depends
+          Yaver is designed with a local-first architecture. The picture of your PC&apos;s screen
+          and the keys, mouse actions and power commands you send travel between your app and
+          your Yaver Box. Nothing is installed on the PC itself. The hosted control plane
+          stores account, device, sharing, service, and synchronization metadata. Transport behavior depends
           on the connection path, as described in the security section below.
         </p>
         <ul className="list-disc space-y-2 pl-6">
-          <li>Yaver does not provide hosted source-code workspaces in this release</li>
+          <li>Our servers are designed not to store the picture of your PC&apos;s screen or the keys you send</li>
           <li>The hosted relay is designed not to persist proxied request or response bodies</li>
           <li>Direct, VPN, and mesh paths avoid the hosted HTTP relay</li>
           <li>Managed HTTP relay traffic is encrypted in transit, but is not end-to-end opaque to the relay process</li>
@@ -170,7 +172,7 @@ export default function PrivacyPolicyPage() {
           guarantee that every product payload bypasses Yaver infrastructure. Direct LAN, VPN, and end-to-end
           encrypted mesh connections do not pass their payload through Yaver&apos;s HTTP relay. When a
           client uses the Free Relay or Relay Pro HTTP/browser proxy, however, that traffic is encrypted
-          to the relay endpoint and processed there in memory before it is forwarded to your agent; that
+          to the relay endpoint and processed there in memory before it is forwarded to your box; that
           path is not end-to-end opaque to the relay process. Use a direct path or a relay you self-host
           when that trust boundary is required. For authentication data that we do handle, we use
           commercially acceptable means to protect it. However, no method of transmission over the
@@ -193,7 +195,7 @@ export default function PrivacyPolicyPage() {
           Yaver can act on your behalf inside apps that have no public API by driving a{" "}
           <strong className="text-surface-300">clone</strong> &mdash; either a containerized Android
           instance (redroid) on a machine you control, or a spare physical Android phone you own.
-          The clone signs in to <em>your own</em> accounts so the AI can read and act for you. This
+          The clone signs in to <em>your own</em> accounts so it can read and act for you. This
           is optional and off until you set it up. A few things we want to be explicit about:
         </p>
         <ul className="list-disc space-y-2 pl-6">

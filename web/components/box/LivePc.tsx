@@ -10,48 +10,41 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AgentClient } from "@/lib/agent-client";
-import type { Device } from "@/lib/use-devices";
 import {
-  DRAG_FROM_PX, KEY_BAR, boxName, buttonName, controlProblem, dragAction, keyAction, picturePoint, powerChoices,
+  DRAG_FROM_PX, KEY_BAR, buttonName, controlProblem, dragAction, keyAction, picturePoint, powerChoices,
   powerLabel, releaseWatcher, statusLine, tapAction, wheelSteps,
   type BoxAction, type BoxScreen, type ControlProblem, type PowerDo, type PowerState,
 } from "@/lib/boxLive";
-import { asProblem, boxAsk, boxFrame, closeBox, framePauseMs, openBox } from "./boxWay";
+import { MORE_KEYS, keySpoken } from "@/lib/boxMore";
+import { asProblem, boxAsk, boxFrame, framePauseMs, type BoxLine } from "./boxWay";
+import { BLUE, Button, GRAY, INK, PALE, QuestionBar, RED, type Ask as AskBox, type Question } from "./kit";
+import KeepPanel from "./KeepPanel";
+import RunningPanel from "./RunningPanel";
+
+/** The PC this page shows, and how to reach its box. */
+export type LiveTarget = {
+  id: string;
+  name: string;
+  /** True for a PC somebody else shared with me: screen, keys and power only. */
+  guest: boolean;
+  open: () => Promise<BoxLine>;
+  close: () => void;
+};
 
 const HEARTBEAT_MS = 4000; // the stick drops control after 10 s of silence
 const RETRY_MS = 2500;
 const NO_ANSWER = "The box didn't answer. Check its power and Wi-Fi.";
 
-const BLUE = "#B8431A";
-const GRAY = "#D3D3D3";
-const PALE = "#ECECEC";
-const INK = "#171A2E";
-const RED = "#B3261E";
-
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Ask = { title: string; warn: string; yes: string; run: () => void };
+type Panel = "" | "power" | "paste" | "keys" | "running" | "keep";
 
-function Button({ label, onClick, disabled, kind = "plain", pressed }: {
-  label: string; onClick: () => void; disabled?: boolean; kind?: "plain" | "main" | "danger"; pressed?: boolean;
-}) {
-  const filled = kind !== "plain" || pressed;
-  return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed}
-      className="min-h-[40px] rounded-lg border px-4 text-[15px] font-semibold disabled:cursor-not-allowed disabled:opacity-45"
-      style={{ borderColor: filled ? "transparent" : GRAY, backgroundColor: kind === "danger" ? RED : filled ? BLUE : "#fff", color: filled ? "#fff" : INK }}>
-      {label}
-    </button>
-  );
-}
+export default function LivePc({ target }: { target: LiveTarget }) {
+  const targetRef = useRef(target);
+  targetRef.current = target;
+  const deviceId = target.id;
 
-export default function LivePc({ device, token }: { device: Device; token: string }) {
-  const deviceRef = useRef(device);
-  deviceRef.current = device;
-  const deviceId = device.id;
-
-  const [client, setClient] = useState<AgentClient | null>(null);
+  const [client, setClient] = useState<BoxLine | null>(null);
   const [connected, setConnected] = useState(false);
   const [connectError, setConnectError] = useState("");
   const [visible, setVisible] = useState(true);
@@ -69,9 +62,12 @@ export default function LivePc({ device, token }: { device: Device; token: strin
 
   const [screen, setScreen] = useState<BoxScreen | null>(null);
   const [power, setPower] = useState<PowerState | null>(null);
-  const [powerOpen, setPowerOpen] = useState(false);
-  const [ask, setAsk] = useState<Ask | null>(null);
-  const [pasteOpen, setPasteOpen] = useState(false);
+  const [panel, setPanel] = useState<Panel>("");
+  const powerOpen = panel === "power";
+  const pasteOpen = panel === "paste";
+  const setPowerOpen = useCallback((open: boolean) => setPanel((p) => (open ? "power" : p === "power" ? "" : p)), []);
+  const setPasteOpen = useCallback((open: boolean) => setPanel((p) => (open ? "paste" : p === "paste" ? "" : p)), []);
+  const [ask, setAsk] = useState<Question | null>(null);
   const [pasteText, setPasteText] = useState("");
   const [typing, setTyping] = useState(false);
   const [full, setFull] = useState(false);
@@ -104,16 +100,18 @@ export default function LivePc({ device, token }: { device: Device; token: strin
     let off: (() => void) | undefined;
     const open = async () => {
       try {
-        const c = await openBox(deviceRef.current, token);
+        const c = await targetRef.current.open();
         if (gone) return;
         off = c.on("connectionState", (s) => setConnected(s === "connected"));
         setClient(c);
         setConnected(c.isConnected);
         setConnectError("");
-      } catch {
+      } catch (e) {
         if (gone) return;
-        setConnectError(NO_ANSWER);
-        timer = setTimeout(open, 5000);
+        // Says why, and stops asking when asking again cannot help (access ended, signed out).
+        const p = asProblem(e);
+        setConnectError(p.message || NO_ANSWER);
+        if (p.retry) timer = setTimeout(open, 5000);
       }
     };
     void open();
@@ -123,9 +121,9 @@ export default function LivePc({ device, token }: { device: Device; token: strin
       off?.();
       setClient(null);
       setConnected(false);
-      closeBox(deviceId);
+      targetRef.current.close();
     };
-  }, [deviceId, token]);
+  }, [deviceId]);
 
   // No video and no control for a page nobody looks at.
   useEffect(() => {
@@ -376,6 +374,10 @@ export default function LivePc({ device, token }: { device: Device; token: strin
   }, [send]);
 
   const pressKey = useCallback((key: string) => { void send({ kind: "key", key }); }, [send]);
+  const askBox = useCallback<AskBox>((path, init, timeoutMs) => {
+    if (!client) return Promise.reject(new Error("no box"));
+    return boxAsk(client, path, init, timeoutMs);
+  }, [client]);
 
   // ── Typing a text in the PC's own keyboard layout ───────────────────────
   const typeText = useCallback(async () => {
@@ -479,7 +481,7 @@ export default function LivePc({ device, token }: { device: Device; token: strin
   const locked = Boolean(client && connected && !live && viewProblem?.code === "KVM_LOCKED");
   const overlay = live ? "" : !client || !connected ? (connectError || "Connecting to the box…")
     : locked ? "Locked at the box" : "Waiting for the PC's picture…";
-  const name = boxName(device);
+  const name = target.name;
   const canAsk = Boolean(client && connected);
 
   return (
@@ -523,16 +525,7 @@ export default function LivePc({ device, token }: { device: Device; token: strin
         {more ? <span> · {more}</span> : null}
       </div>
 
-      {ask ? (
-        <div role="alertdialog" aria-label={ask.title} className="flex flex-wrap items-center gap-3 border-t px-3 py-3" style={{ borderColor: GRAY, backgroundColor: "#fff" }}>
-          <div className="min-w-0 flex-1">
-            <div className="text-base font-bold">{ask.title}</div>
-            <div className="text-[15px]">{ask.warn}</div>
-          </div>
-          <Button label="Cancel" onClick={() => setAsk(null)} />
-          <Button label={ask.yes} kind="danger" onClick={() => { const run = ask.run; setAsk(null); run(); }} />
-        </div>
-      ) : null}
+      {ask ? <QuestionBar ask={ask} onClose={() => setAsk(null)} /> : null}
 
       {powerOpen ? (
         <div className="flex flex-wrap items-center gap-2 border-t px-3 py-3" style={{ borderColor: GRAY, backgroundColor: "#fff" }}>
@@ -562,6 +555,19 @@ export default function LivePc({ device, token }: { device: Device; token: strin
         </div>
       ) : null}
 
+      {panel === "keys" ? (
+        <div className="flex flex-wrap items-center gap-2 border-t px-3 py-3" style={{ borderColor: GRAY, backgroundColor: "#fff" }}>
+          {MORE_KEYS.map((k) => (
+            <Button key={k.key} label={k.label} name={keySpoken(k.key, k.label)} disabled={!ready} onClick={() => pressKey(k.key)} />
+          ))}
+          <Button label="Close" onClick={() => setPanel("")} />
+          {!ready ? <span className="text-[15px]">Choose “Control this PC” first.</span> : null}
+        </div>
+      ) : null}
+
+      {panel === "running" && canAsk ? <RunningPanel ask={askBox} setQuestion={setAsk} onClose={() => setPanel("")} /> : null}
+      {panel === "keep" && canAsk && !target.guest ? <KeepPanel ask={askBox} setQuestion={setAsk} onClose={() => setPanel("")} /> : null}
+
       <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2" style={{ borderColor: GRAY }}>
         {KEY_BAR.map((k) => (
           <Button key={k.key} label={k.label} disabled={!ready} onClick={() => {
@@ -569,10 +575,15 @@ export default function LivePc({ device, token }: { device: Device; token: strin
             setAsk({ title: `Send ${k.label}?`, warn: "Some PCs restart at once and lose unsaved work.", yes: "Send", run: () => pressKey(k.key) });
           }} />
         ))}
-        <Button label="Paste text" pressed={pasteOpen} disabled={!canAsk} onClick={() => setPasteOpen((v) => !v)} />
+        <Button label="More keys" pressed={panel === "keys"} disabled={!canAsk} onClick={() => setPanel((p) => (p === "keys" ? "" : "keys"))} />
+        <Button label="Type text" pressed={pasteOpen} disabled={!canAsk} onClick={() => setPasteOpen(!pasteOpen)} />
         <span className="flex-1" />
+        <Button label="What is running" pressed={panel === "running"} disabled={!canAsk} onClick={() => { setProblem(null); setPanel((p) => (p === "running" ? "" : "running")); }} />
+        {target.guest ? null : (
+          <Button label="Keep it running" pressed={panel === "keep"} disabled={!canAsk} onClick={() => { setProblem(null); setPanel((p) => (p === "keep" ? "" : "keep")); }} />
+        )}
         <Button label={full ? "Leave full screen" : "Full screen"} onClick={toggleFull} />
-        <Button label="Power" pressed={powerOpen} disabled={!canAsk} onClick={() => { setProblem(null); setPowerOpen((v) => !v); }} />
+        <Button label="Power" pressed={powerOpen} disabled={!canAsk} onClick={() => { setProblem(null); setPowerOpen(!powerOpen); }} />
       </div>
       {!wantControl && canAsk ? (
         <div className="px-3 pb-2 text-[14px]">You are only watching. Choose “Control this PC” to use its keyboard and mouse.</div>

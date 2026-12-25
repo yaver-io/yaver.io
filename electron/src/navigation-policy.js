@@ -5,7 +5,7 @@
  *
  * The GUI is NOT the marketing web app: no docs, blog, pricing, download,
  * support, or any other web surface (user directive 2026-08-12). Only the
- * auth flow and the app itself (dashboard + the /d/ agent proxy + the Convex
+ * auth flow and the app itself (My PCs at /pcs + the dashboard + the /d/ agent proxy + the Convex
  * / API routes the flow needs) may render in the window.
  *
  * Pure module so the policy is unit-testable; main.js wires it to
@@ -36,7 +36,7 @@ const AUTH_PROVIDER_ORIGINS = new Set([
  * /d/ is load-bearing: the dashboard reaches agents through the same-origin
  * /d/<deviceId>/ proxy when relay-backed (web/app/d/[deviceId]/route.ts).
  */
-const ALLOWED_PATH_PREFIXES = ["/ssh", "/auth", "/api", "/dashboard", "/studio", "/workspace", "/d/", "/_next"];
+const ALLOWED_PATH_PREFIXES = ["/pcs", "/ssh", "/auth", "/api", "/dashboard", "/studio", "/workspace", "/d/", "/_next"];
 
 function isAllowedAppPath(pathname) {
   return ALLOWED_PATH_PREFIXES.some((prefix) => {
@@ -71,7 +71,7 @@ function isAllowedAppUrl(rawUrl) {
  *
  * Returns:
  *  - { allow: true }  → the URL may render in-window
- *  - { allow: false, bounce: "<origin>/auth?return=/dashboard" }
+ *  - { allow: false, bounce: "<origin>/auth?return=/pcs" }
  *                    → app-origin marketing path; bounce to the auth gate
  *  - { allow: false, bounce: null }
  *                    → foreign origin; caller decides (system browser)
@@ -85,7 +85,7 @@ function inPageNavigationDecision(rawUrl) {
   }
   if (isAllowedAppUrl(rawUrl)) return { allow: true, bounce: null };
   if (APP_ORIGINS.has(u.origin)) {
-    return { allow: false, bounce: `${u.origin}/auth?return=/dashboard` };
+    return { allow: false, bounce: `${u.origin}/auth?return=/pcs` };
   }
   return { allow: false, bounce: null };
 }

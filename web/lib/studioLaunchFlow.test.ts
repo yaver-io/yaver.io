@@ -22,9 +22,15 @@ test("the setup-order guard fails when configuration is removed", () => {
   assert.doesNotMatch(runtime.replace('aria-label="Runner PC"', 'aria-label="Machine"'), /aria-label="Runner PC"/);
 });
 
-test("dashboard navigation exposes Studio, not the old Vibing label", () => {
-  assert.match(dashboard, /id: "runtime", label: "Studio"/);
+test("Studio is out of the dashboard navigation, and its page is still there", () => {
+  // Yaver is the box now: Chat, Projects and Studio are not offered in the
+  // navigation. Their code and ?tab= links stay.
+  assert.doesNotMatch(dashboard, /id: "runtime", label: "Studio"/);
   assert.doesNotMatch(dashboard, /id: "runtime", label: "Vibing"/);
+  assert.doesNotMatch(dashboard, /\{ id: "chat",\s+label: "Chat" \}/);
+  assert.doesNotMatch(dashboard, /\{ id: "projects", label: "Projects" \}/);
+  assert.match(dashboard, /activeTab === "runtime"/);
+  assert.match(dashboard, /href="\/pcs"/);
 });
 
 test("Studio is a strict 30/70 phone-preview and console-only SSH workspace", () => {

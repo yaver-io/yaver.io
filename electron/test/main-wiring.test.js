@@ -135,8 +135,17 @@ test("renderer failures become visible and recoverable instead of a black window
   assert.match(main, /renderer_load_failed/);
   assert.match(main, /renderer_process_gone/);
   assert.match(main, /showRendererFailure\(lastRendererFailure\)/);
-  assert.match(main, /Yaver could not open the dashboard/);
-  assert.match(main, /location\.reload\(\)/);
+  assert.match(main, /Yaver could not open this page/);
+  // "Try again" opens the page that failed. Reloading the recovery page itself
+  // (a data: document) only showed the same message again.
+  assert.doesNotMatch(main, /location\.reload\(\)/);
+  assert.match(main, /const retryUrl = failedPageToRetry\(browserUrl, lastGoodHomeUrl \|\| PCS_PRODUCTION_URL\)/);
+  assert.match(main, /return isAllowedAppUrl\(failedUrl\) \? failedUrl : homeUrl;/);
+  assert.match(main, /<a class="button" href=\$\{safeRetryUrl\}>Try again<\/a>/);
+  // The lines of the detail are joined with a real line break, not the two
+  // characters backslash and n.
+  assert.ok(main.includes('].filter(Boolean).join("\\n");'));
+  assert.ok(!main.includes('].filter(Boolean).join("\\\\n");'));
   assert.match(main, /Open in browser/);
   assert.match(main, /if \(code === -3 \|\| description === "ERR_ABORTED"\) return/);
   assert.match(main, /startsWith\("data:text\/html"\)/);

@@ -58,14 +58,14 @@ function UserMenu({ user, logout }: { user: { email: string; name?: string; avat
             <p className="truncate text-xs text-surface-500">{user.email}</p>
           </div>
           <Link
-            href="/dashboard"
+            href="/pcs"
             className="flex items-center gap-2 px-4 py-2.5 text-sm text-surface-400 transition-colors hover:bg-surface-900 hover:text-surface-200"
             onClick={() => setOpen(false)}
           >
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25" />
             </svg>
-            Workspace
+            My PCs
           </Link>
           <button
             onClick={() => { setOpen(false); logout(); }}
@@ -106,7 +106,7 @@ export default function Header() {
       <header className="sticky top-0 z-50 border-b border-surface-800/60 bg-surface-950">
         <nav className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
-            <Link href={isAuthenticated ? "/dashboard" : "/"} className="flex items-center gap-2.5">
+            <Link href={isAuthenticated ? "/pcs" : "/"} className="flex items-center gap-2.5">
               <Logo />
             </Link>
           </div>
@@ -129,7 +129,7 @@ export default function Header() {
     <header className="sticky top-0 z-50 border-b border-surface-800/60 bg-surface-950">
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
         <div className="flex items-center gap-3">
-          <Link href={isAuthenticated ? "/dashboard" : "/"} className="flex items-center gap-2.5">
+          <Link href={isAuthenticated ? "/pcs" : "/"} className="flex items-center gap-2.5">
             <Logo />
           </Link>
         </div>
@@ -137,6 +137,7 @@ export default function Header() {
         <div className="hidden items-center gap-8 md:flex">
           {!isLoading && isAuthenticated && user ? (
             <>
+              <Link href="/pcs" className="text-base text-surface-300 transition-colors hover:text-surface-50">My PCs</Link>
               <UserMenu user={user} logout={logout} />
             </>
           ) : (
@@ -153,7 +154,10 @@ export default function Header() {
 
         <div className="flex items-center gap-2 md:hidden">
           {!isLoading && isAuthenticated && user ? (
-            <UserMenu user={user} logout={logout} />
+            <>
+              <Link href="/pcs" className="text-base text-surface-300 transition-colors hover:text-surface-50">My PCs</Link>
+              <UserMenu user={user} logout={logout} />
+            </>
           ) : (
             <button
               className="text-surface-400 hover:text-surface-50"

@@ -53,12 +53,13 @@ const {
 // runtime name from leaking back into local/dev launches.
 app.setName("Yaver");
 
-// Desktop is Studio-first. The dashboard still owns authentication and the
-// device connection lifecycle; `tab=runtime` opens the single canonical lean
-// Studio instead of the legacy dashboard home.
-const DASHBOARD_PRODUCTION_URL = "https://yaver.io/dashboard?tab=runtime";
+// "My PCs" opens the web page /pcs: every PC with a Yaver Box, each with its
+// live screen. It used to open the Studio tab of the old dashboard.
+const PCS_PRODUCTION_URL = "https://yaver.io/pcs";
 const DEV_SERVER_URL = "http://localhost:3000";
-const DEV_STUDIO_URL = `${DEV_SERVER_URL}/dashboard?tab=runtime`;
+const DEV_PCS_URL = `${DEV_SERVER_URL}/pcs`;
+// Only for the tray's "Find a problem", which still lives in the old dashboard.
+const DASHBOARD_PRODUCTION_URL = "https://yaver.io/dashboard";
 // The sandboxed Mac App Store package is client-only. The Microsoft Store
 // package is a full-trust packaged desktop app and includes the native Windows
 // agent, so it supports client-only use, local-agent use, and both together.
@@ -109,6 +110,8 @@ let launchHidden = process.argv.includes("--hidden");
 let rendererRecoveryAttempts = 0;
 let lastRendererFailure = null;
 let rendererLoadRetryTimer = null;
+/** The first page of the main window, for "Try again" on the failure page. */
+let lastGoodHomeUrl = "";
 // Deterministic renderer-failure fixture (audit pass-2 DP9): forces the
 // black-screen recovery paths so a packaged/headless smoke can assert them
 // without a live network or agent. "load" → main-frame load fails;
@@ -119,7 +122,7 @@ const guiFailureFixture = (process.env.GUI_FAILURE_FIXTURE || "").trim();
 let agentManager = null;
 let agentStatus = storeClientOnly ? "client-only" : "starting";
 let agentStatusDetail = storeClientOnly
-  ? `${storeName} client: connect to a Yaver node on another machine`
+  ? `${storeName} app: shows the PCs that have a Yaver box`
   : null;
 let keepAwakeBlockerId = null;
 let updateTimer = null;
@@ -461,9 +464,9 @@ async function resolveDashboardUrl() {
   if (explicit) return explicit;
   if (process.env.YAVER_DEV === "1") {
     const up = await probeDevServer();
-    return up ? DEV_STUDIO_URL : DASHBOARD_PRODUCTION_URL;
+    return up ? DEV_PCS_URL : PCS_PRODUCTION_URL;
   }
-  return DASHBOARD_PRODUCTION_URL;
+  return PCS_PRODUCTION_URL;
 }
 
 // ---------------------------------------------------------------------------
@@ -548,8 +551,8 @@ function sendTaskNotification(kind, title, taskId = "") {
   }
   if (Notification.isSupported()) {
     new Notification({
-      title: kind === "completed" ? "Task completed" : `Task ${kind}`,
-      body: title || "Yaver finished working.",
+      title: "Yaver",
+      body: title || (kind === "completed" ? "Finished." : "Something needs a look."),
       icon: path.join(__dirname, "..", "assets", "icon.png"),
       silent: false,
     }).show();
@@ -814,6 +817,7 @@ ipcMain.on("yaver:is-trusted-renderer-origin", (event, claimedOrigin) => {
 
 async function createWindow() {
   const url = await resolveDashboardUrl();
+  lastGoodHomeUrl = url;
 
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -888,9 +892,9 @@ async function createWindow() {
       if (isAllowedAppUrl(target)) return;
       if (APP_ORIGINS.has(parsed.origin)) {
         // Marketing/docs/blog/pricing/… → the app's own auth gate, which
-        // bounces an already-signed-in user straight to /dashboard. The GUI
+        // bounces an already-signed-in user straight to /pcs. The GUI
         // is sign-in → app only; web-app surfaces never open in a browser.
-        void mainWindow.loadURL(`${parsed.origin}/auth?return=/dashboard`);
+        void mainWindow.loadURL(`${parsed.origin}/auth?return=/pcs`);
         return;
       }
       // Never hand a token-bearing URL to the OS browser (audit pass-2 M3).
@@ -921,7 +925,7 @@ async function createWindow() {
   // and this handler ignored isMainFrame, so an in-page navigation INSIDE a
   // subframe was judged against the top-level allowlist. The browser-lane
   // preview's injected rebase script does history.replaceState() to a
-  // non-allowlisted path, which made the shell loadURL('/auth?return=/dashboard')
+  // non-allowlisted path, which made the shell loadURL('/auth?return=/pcs')
   // — opening the Vibing tab ejected a perfectly valid signed-in session to
   // /auth. The browser and mobile builds have no such lock, which is why Vibing
   // worked there and not in the desktop app. Subframes are never the window's
@@ -1091,7 +1095,7 @@ async function createAppChildWindow(target) {
       const parsed = new URL(next);
       if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return;
       if (APP_ORIGINS.has(parsed.origin)) {
-        void child.loadURL(`${parsed.origin}/auth?return=/dashboard`);
+        void child.loadURL(`${parsed.origin}/auth?return=/pcs`);
         return;
       }
       shell.openExternal(safeExternalUrl(next));
@@ -1128,30 +1132,43 @@ function scheduleRendererLoadRetry(failure, retryURL) {
   return true;
 }
 
+/** The page "Try again" opens: the one that failed when it belongs to the app,
+ *  otherwise the app's first page. */
+function failedPageToRetry(failedUrl, homeUrl) {
+  return isAllowedAppUrl(failedUrl) ? failedUrl : homeUrl;
+}
+
 function showRendererFailure(failure) {
   if (!mainWindow || mainWindow.isDestroyed() || isQuitting) return;
   const detail = [
-    failure?.kind === "renderer" ? "The app renderer crashed." : "The dashboard could not be loaded.",
-    failure?.description || failure?.reason || "Unknown renderer failure.",
+    failure?.kind === "renderer" ? "The window stopped working." : "The page could not be loaded. Check this computer's internet.",
+    failure?.description || failure?.reason || "",
     failure?.code !== undefined ? `Error code: ${failure.code}` : "",
     failure?.exitCode !== undefined ? `Exit code: ${failure.exitCode}` : "",
-  ].filter(Boolean).join("\\n");
+  // A real line break: the page shows this text with white-space: pre-wrap.
+  ].filter(Boolean).join("\n");
   const safeDetail = JSON.stringify(detail);
   // The failing URL may itself have carried ?token=/?__rp= (agent stream or
   // dashboard URL). Strip before embedding so "Open in browser" never hands
   // the bearer to the OS browser (audit pass-2 M3).
-  let browserUrl = DASHBOARD_PRODUCTION_URL;
+  let browserUrl = PCS_PRODUCTION_URL;
   if (failure?.url && /^(?:https?:)\/\//.test(failure.url)) {
     try {
       browserUrl = stripAuthFromUrl(failure.url).url;
     } catch {
-      browserUrl = DASHBOARD_PRODUCTION_URL;
+      browserUrl = PCS_PRODUCTION_URL;
     }
   }
   const safeUrl = JSON.stringify(browserUrl);
+  // "Try again" opens the page that failed. This recovery page is a data:
+  // document, so reloading it would only show the same message again. A window
+  // that stopped working without an address, or an address outside the app,
+  // goes back to My PCs.
+  const retryUrl = failedPageToRetry(browserUrl, lastGoodHomeUrl || PCS_PRODUCTION_URL);
+  const safeRetryUrl = JSON.stringify(retryUrl);
   const html = `<!doctype html><meta charset="utf-8"><title>Yaver could not open</title>
     <style>body{margin:0;background:#0a0a0c;color:#f5f5f5;font:15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}main{width:min(620px,calc(100vw - 48px));padding:32px}h1{font-size:24px;margin:0 0 12px}p{color:#a1a1aa;line-height:1.5;white-space:pre-wrap}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}button,.button{border:0;border-radius:8px;padding:11px 16px;background:#34d399;color:#052e1b;font-weight:650;cursor:pointer}.button{display:inline-block;text-decoration:none}button.secondary,.button.secondary{background:#27272a;color:#f4f4f5}</style>
-    <main><h1>Yaver could not open the dashboard</h1><p id="detail"></p><p>Yaver stopped retrying so it would not leave you with an endless black screen.</p><div class="actions"><button onclick="location.reload()">Retry</button><a class="button secondary" href=${safeUrl}>Open in browser</a></div></main>
+    <main><h1>Yaver could not open this page</h1><p id="detail"></p><p>Yaver stopped trying by itself, so you are not left with an empty window.</p><div class="actions"><a class="button" href=${safeRetryUrl}>Try again</a><a class="button secondary" href=${safeUrl}>Open in browser</a></div></main>
     <script>document.getElementById('detail').textContent=${safeDetail}</script>`;
   mainWindow.show();
   void mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
@@ -1173,15 +1190,15 @@ function trayIcon() {
 function rebuildTray() {
   if (!tray) return;
   const agentLabel = {
-    running: "Agent · running ✓",
-    adopted: "Agent · running (external) ✓",
-    pairing: "Agent · pair this PC",
-    starting: "Agent · starting…",
-    missing: "Agent · binary not found",
-    crashed: "Agent · restarting…",
-    stopped: "Agent · stopped",
-    "client-only": "App Store client · connect to a Yaver node",
-  }[agentStatus] || "Agent · " + agentStatus;
+    running: "Yaver on this computer · running ✓",
+    adopted: "Yaver on this computer · running ✓",
+    pairing: "Yaver on this computer · sign in to finish",
+    starting: "Yaver on this computer · starting…",
+    missing: "Yaver on this computer · a file is missing, install Yaver again",
+    crashed: "Yaver on this computer · restarting…",
+    stopped: "Yaver on this computer · stopped",
+    "client-only": "App Store app · shows your PCs",
+  }[agentStatus] || "Yaver on this computer · " + agentStatus;
   const menu = Menu.buildFromTemplate([
     { label: "Show Yaver", click: showLauncher },
     { type: "separator" },
@@ -1197,7 +1214,7 @@ function rebuildTray() {
     { label: "SSH · no Yaver sign-in", click: async () => { await showWindow(); void mainWindow?.loadURL(new URL("/ssh", app.isPackaged ? DASHBOARD_PRODUCTION_URL : DEV_SERVER_URL).href); } },
     { label: agentLabel, enabled: false },
     {
-      label: "Task notifications",
+      label: "Notifications",
       type: "checkbox",
       checked: settings.taskNotifications,
       click: (item) => {
@@ -1316,7 +1333,7 @@ function startEmbeddedAgent() {
 
 let openingWindow = null;
 
-/** "My PCs": the web dashboard. Resolves when its window exists. */
+/** "My PCs": the web page /pcs. Resolves when its window exists. */
 async function showWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     openingWindow = openingWindow || createWindow().finally(() => { openingWindow = null; });

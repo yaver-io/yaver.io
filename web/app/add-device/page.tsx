@@ -128,7 +128,7 @@ export default function AddDevicePage() {
       rafRef.current = requestAnimationFrame(tick);
     } catch {
       setScanning(false);
-      setStatus({ kind: "error", message: "Couldn't access the camera. Paste the QR payload instead." });
+      setStatus({ kind: "error", message: "The camera could not be used. Paste the code from the label instead." });
     }
   }, [scanSupported, onDetected]);
 
@@ -150,7 +150,7 @@ export default function AddDevicePage() {
     const id = deviceId.trim();
     const sec = secret.trim();
     if (!id || !sec) {
-      setStatus({ kind: "error", message: "Provide a QR payload, or a device id and claim secret." });
+      setStatus({ kind: "error", message: "Scan or paste the code from the label first." });
       return;
     }
     // Honor a self-hosted backend URL baked into the scanned QR.
@@ -165,45 +165,44 @@ export default function AddDevicePage() {
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
-        setStatus({ kind: "error", message: (data.error as string) || `Claim failed (${res.status})` });
+        setStatus({ kind: "error", message: (data.error as string) || "The box could not be added. Check the code and try again." });
         return;
       }
       setStatus({ kind: "ok", model: (data.model as string) ?? parsed?.model ?? null });
     } catch (e) {
-      setStatus({ kind: "error", message: e instanceof Error ? e.message : "Network error" });
+      setStatus({ kind: "error", message: e instanceof Error ? e.message : "No connection. Check this computer's internet and try again." });
     }
   }, [token, deviceId, secret, name, payload]);
 
   if (isLoading) {
-    return <main className="min-h-screen flex items-center justify-center text-zinc-400">Loading…</main>;
+    return <main className="min-h-screen flex items-center justify-center text-surface-300">Loading…</main>;
   }
   if (!isAuthenticated) {
     return (
       <main className="min-h-screen flex flex-col items-center justify-center gap-3 p-8 text-center">
-        <h1 className="text-xl font-semibold">Add a device</h1>
-        <p className="text-zinc-400">Sign in to claim a device.</p>
-        <a href="/auth" className="rounded-lg bg-emerald-500 px-5 py-2 font-medium text-black">Sign in</a>
+        <h1 className="text-xl font-semibold">Add a box</h1>
+        <p className="text-surface-300">Sign in to add a box.</p>
+        <a href="/auth?return=/add-device" className="rounded-lg bg-brand px-5 py-2 font-medium text-brand-fg">Sign in</a>
       </main>
     );
   }
 
   return (
     <main className="mx-auto max-w-md p-6">
-      <h1 className="mb-1 text-2xl font-semibold">Add a device</h1>
-      <p className="mb-6 text-sm text-zinc-400">
-        Scan the QR on your Yaver device&apos;s label (or paste it below) to take ownership. The
-        device connects to your account automatically the next time it powers on.
+      <h1 className="mb-1 text-2xl font-semibold">Add a box</h1>
+      <p className="mb-6 text-sm text-surface-300">
+        Scan the code on the label of your box, or paste it below. The box joins your account the
+        next time it is switched on.
       </p>
 
       {status.kind === "ok" ? (
-        <div className="rounded-xl border border-emerald-700 bg-emerald-950/40 p-5 text-center">
-          <p className="text-lg font-semibold text-emerald-700 dark:text-emerald-300">✓ You own this device</p>
-          <p className="mt-1 text-sm text-zinc-300">
-            {status.model ? `${status.model} ` : ""}will appear in your devices and come online on its
-            next boot.
+        <div className="rounded-xl border border-surface-700 bg-surface-900 p-5 text-center">
+          <p className="text-lg font-semibold text-surface-50">✓ This box is yours</p>
+          <p className="mt-1 text-sm text-surface-200">
+            {status.model ? `${status.model} ` : "It "}shows up under My PCs the next time it is switched on.
           </p>
-          <a href="/dashboard" className="mt-4 inline-block rounded-lg bg-emerald-500 px-5 py-2 font-medium text-black">
-            Go to devices
+          <a href="/pcs" className="mt-4 inline-block rounded-lg bg-brand px-5 py-2 font-medium text-brand-fg">
+            Go to My PCs
           </a>
         </div>
       ) : (
@@ -211,49 +210,49 @@ export default function AddDevicePage() {
           {scanSupported && (
             <div>
               {scanning ? (
-                <div className="overflow-hidden rounded-xl border border-zinc-700">
+                <div className="overflow-hidden rounded-xl border border-surface-700">
                   {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
                   <video ref={videoRef} className="aspect-square w-full object-cover" muted playsInline />
-                  <button onClick={stopScan} className="w-full bg-zinc-800 py-2 text-sm text-zinc-200">
+                  <button onClick={stopScan} className="w-full bg-surface-800 py-2 text-sm font-medium text-surface-50">
                     Stop scanning
                   </button>
                 </div>
               ) : (
                 <button
                   onClick={startScan}
-                  className="w-full rounded-lg bg-emerald-500 py-3 font-medium text-black"
+                  className="w-full rounded-lg bg-brand py-3 font-medium text-brand-fg"
                 >
-                  Scan QR with camera
+                  Scan the code with the camera
                 </button>
               )}
             </div>
           )}
 
           <div>
-            <label className="mb-1 block text-xs uppercase tracking-wide text-zinc-500">QR payload</label>
+            <label className="mb-1 block text-xs uppercase tracking-wide text-surface-300">Code from the label</label>
             <textarea
               value={payload}
               onChange={(e) => setPayload(e.target.value)}
               placeholder="yaver://provision/v1?d=…&s=…"
               rows={2}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-sm text-zinc-100"
+              className="w-full rounded-lg border border-surface-700 bg-white p-2 text-sm text-surface-50 placeholder:text-surface-400 dark:bg-surface-900"
             />
           </div>
 
-          <details className="text-sm text-zinc-400">
-            <summary className="cursor-pointer">Enter device id + secret manually</summary>
+          <details className="text-sm text-surface-300">
+            <summary className="cursor-pointer">Type the box number and its code by hand</summary>
             <div className="mt-2 space-y-2">
               <input
                 value={deviceId}
                 onChange={(e) => setDeviceId(e.target.value)}
-                placeholder="device id"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-sm text-zinc-100"
+                placeholder="box number"
+                className="w-full rounded-lg border border-surface-700 bg-white p-2 text-sm text-surface-50 placeholder:text-surface-400 dark:bg-surface-900"
               />
               <input
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
-                placeholder="claim secret"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-sm text-zinc-100"
+                placeholder="code"
+                className="w-full rounded-lg border border-surface-700 bg-white p-2 text-sm text-surface-50 placeholder:text-surface-400 dark:bg-surface-900"
               />
             </div>
           </details>
@@ -261,18 +260,18 @@ export default function AddDevicePage() {
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Name this device (optional)"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-sm text-zinc-100"
+            placeholder="Name this box (optional)"
+            className="w-full rounded-lg border border-surface-700 bg-white p-2 text-sm text-surface-50 placeholder:text-surface-400 dark:bg-surface-900"
           />
 
-          {status.kind === "error" && <p className="text-sm text-red-400">{status.message}</p>}
+          {status.kind === "error" && <p className="text-sm text-red-700 dark:text-red-400">{status.message}</p>}
 
           <button
             onClick={claim}
             disabled={status.kind === "claiming"}
-            className="w-full rounded-lg bg-emerald-500 py-3 font-medium text-black disabled:opacity-60"
+            className="w-full rounded-lg bg-brand py-3 font-medium text-brand-fg disabled:opacity-60"
           >
-            {status.kind === "claiming" ? "Claiming…" : "Claim device"}
+            {status.kind === "claiming" ? "Adding…" : "Add this box"}
           </button>
         </div>
       )}

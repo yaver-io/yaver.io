@@ -140,6 +140,8 @@ test("isAgentRoute accepts agent API paths and rejects non-agent paths", () => {
     "/screenshots/a.png",
     "/api/auth/login",
     "/auth",
+    "/pcs",
+    "/pcs/abc123",
     "/dashboard",
     "/studio",
     "/workspace",

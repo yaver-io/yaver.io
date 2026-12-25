@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { safeSitePath } from "./signInNext.ts";
 
 export type OAuthProvider =
   | "google"
@@ -117,10 +118,8 @@ type OAuthState = {
 const OAUTH_STATE_MAX_AGE_MS = 30 * 60 * 1000;
 
 export function sanitizeReturnTo(value?: string | null): string | undefined {
-  if (!value) return undefined;
-  const trimmed = value.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return undefined;
-  return trimmed;
+  // Only a path on this site; the rules and their test live in signInNext.ts.
+  return safeSitePath(value);
 }
 
 export function sanitizeOpenerOrigin(value?: string | null): string | undefined {

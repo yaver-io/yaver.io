@@ -12,6 +12,9 @@ test("allowed app paths", () => {
   assert.ok(isAllowedAppPath("/auth/reset-password"));
   assert.ok(isAllowedAppPath("/auth/verify-email"));
   assert.ok(isAllowedAppPath("/api/auth/oauth/google/callback"));
+  assert.ok(isAllowedAppPath("/pcs"));
+  assert.ok(isAllowedAppPath("/pcs/abc123"));
+  assert.equal(isAllowedAppPath("/pcsx"), false);
   assert.ok(isAllowedAppPath("/dashboard"));
   assert.ok(isAllowedAppPath("/dashboard/home"));
   assert.ok(isAllowedAppPath("/studio"));
@@ -77,12 +80,12 @@ test("in-page soft-navigation decision bounces marketing paths to the auth gate"
   assert.deepEqual(inPageNavigationDecision("https://yaver.io/auth?return=/dashboard"), { allow: true, bounce: null });
   assert.deepEqual(inPageNavigationDecision("http://localhost:3000/api/auth/oauth/github/callback"), { allow: true, bounce: null });
   // Marketing/docs/blog paths on an app origin bounce to the auth gate.
-  assert.deepEqual(inPageNavigationDecision("https://yaver.io/docs"), { allow: false, bounce: "https://yaver.io/auth?return=/dashboard" });
-  assert.deepEqual(inPageNavigationDecision("https://yaver.io/pricing"), { allow: false, bounce: "https://yaver.io/auth?return=/dashboard" });
-  assert.deepEqual(inPageNavigationDecision("https://yaver.io/blog"), { allow: false, bounce: "https://yaver.io/auth?return=/dashboard" });
-  assert.deepEqual(inPageNavigationDecision("https://yaver.io/download"), { allow: false, bounce: "https://yaver.io/auth?return=/dashboard" });
+  assert.deepEqual(inPageNavigationDecision("https://yaver.io/docs"), { allow: false, bounce: "https://yaver.io/auth?return=/pcs" });
+  assert.deepEqual(inPageNavigationDecision("https://yaver.io/pricing"), { allow: false, bounce: "https://yaver.io/auth?return=/pcs" });
+  assert.deepEqual(inPageNavigationDecision("https://yaver.io/blog"), { allow: false, bounce: "https://yaver.io/auth?return=/pcs" });
+  assert.deepEqual(inPageNavigationDecision("https://yaver.io/download"), { allow: false, bounce: "https://yaver.io/auth?return=/pcs" });
   // Same-origin auth bounce (dev server is localhost, not production).
-  assert.deepEqual(inPageNavigationDecision("http://localhost:3000/docs"), { allow: false, bounce: "http://localhost:3000/auth?return=/dashboard" });
+  assert.deepEqual(inPageNavigationDecision("http://localhost:3000/docs"), { allow: false, bounce: "http://localhost:3000/auth?return=/pcs" });
   // Foreign origins: bounce is the caller's job (system browser).
   assert.deepEqual(inPageNavigationDecision("https://evil.example.com/x"), { allow: false, bounce: null });
   assert.deepEqual(inPageNavigationDecision("not a url"), { allow: false, bounce: null });

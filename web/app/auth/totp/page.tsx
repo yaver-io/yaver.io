@@ -3,8 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState, useRef } from "react";
 import { CONVEX_URL } from "@/lib/constants";
-import { hasRegisteredMachine } from "@/lib/onboarding";
-import { sanitizeReturnTo } from "@/lib/oauth";
+import { SIGNED_IN_HOME, signInDestination } from "@/lib/signInNext";
 
 function sanitizeCallbackOrigin(value?: string | null): string | undefined {
   if (!value) return undefined;
@@ -21,7 +20,7 @@ function TotpContent() {
   const params = useSearchParams();
   const pendingToken = params.get("pendingToken") || "";
   const client = params.get("client") || "web";
-  const returnTo = sanitizeReturnTo(params.get("return"));
+  const returnTo = signInDestination(params);
   const openerOrigin = sanitizeCallbackOrigin(params.get("openerOrigin")) || "";
 
   const [code, setCode] = useState("");
@@ -107,28 +106,7 @@ function TotpContent() {
         return;
       }
 
-      try {
-        const validateRes = await fetch(`${CONVEX_URL}/auth/validate`, {
-          method: "GET",
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (validateRes.ok) {
-          const validateData = await validateRes.json();
-          const raw = validateData.user ?? validateData;
-          if (!(raw?.surveyCompleted ?? false)) {
-            if (await hasRegisteredMachine(token)) {
-              window.location.href = "/dashboard";
-              return;
-            }
-            window.location.href = "/survey";
-            return;
-          }
-        }
-      } catch {
-        // Fall through to dashboard.
-      }
-
-      window.location.href = "/dashboard";
+      window.location.href = SIGNED_IN_HOME;
     } catch {
       setErrorMsg("Network error. Please try again.");
       setStatus("error");

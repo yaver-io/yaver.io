@@ -83,8 +83,8 @@ function VerifyEmailContent() {
             <p className="mb-6 text-sm text-surface-400">
               You can now link Apple, Google, GitHub, GitLab, or Microsoft to this account just by signing in with them.
             </p>
-            <Link href="/dashboard" className="inline-block rounded-lg bg-surface-50 px-6 py-3 text-sm font-medium text-surface-950 transition-colors hover:bg-surface-200">
-              Continue to dashboard
+            <Link href="/pcs" className="inline-block rounded-lg bg-surface-50 px-6 py-3 text-sm font-medium text-surface-950 transition-colors hover:bg-surface-200">
+              Continue to My PCs
             </Link>
           </>
         ) : null}
@@ -92,8 +92,8 @@ function VerifyEmailContent() {
           <>
             <h1 className="mb-3 text-xl font-semibold text-surface-50">Already verified</h1>
             <p className="mb-6 text-sm text-surface-400">This email was already confirmed on a previous click. Nothing else to do.</p>
-            <Link href="/dashboard" className="inline-block rounded-lg bg-surface-50 px-6 py-3 text-sm font-medium text-surface-950 transition-colors hover:bg-surface-200">
-              Continue to dashboard
+            <Link href="/pcs" className="inline-block rounded-lg bg-surface-50 px-6 py-3 text-sm font-medium text-surface-950 transition-colors hover:bg-surface-200">
+              Continue to My PCs
             </Link>
           </>
         ) : null}

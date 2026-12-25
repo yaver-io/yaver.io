@@ -3669,13 +3669,13 @@ export default function DevicesView({
         </div>
       ) : (
         <div className="card p-8 text-center">
-          <p className="mb-2 text-sm text-surface-400">No devices registered.</p>
+          <p className="mb-2 text-sm text-surface-400">No box yet.</p>
           {hiddenCount > 0 ? (
             /* This recovery used to render only in the non-empty branch, so a
                user who had hidden every device landed on "No devices
                registered" with no way back to them. */
             <p className="mb-3 text-xs text-surface-400">
-              {hiddenCount} device{hiddenCount === 1 ? " is" : "s are"} hidden in this browser.{" "}
+              {hiddenCount} PC{hiddenCount === 1 ? " is" : "s are"} hidden in this browser.{" "}
               <button onClick={() => unhideAll()} className="text-indigo-400 underline hover:text-indigo-300">
                 Show {hiddenCount === 1 ? "it" : "them"}
               </button>
@@ -3685,14 +3685,14 @@ export default function DevicesView({
             <p className="mb-3 text-xs text-surface-500">
               Signed in as <span className="font-medium text-surface-300">{signedInEmail}</span>
               {signedInProvider ? ` via ${signedInProvider}` : ""}.
-              If you expected devices here, check that this matches the account used on your machines.
+              If you expected a PC here, check that this is the account you used in the phone app.
             </p>
           ) : null}
           <p className="mb-4 text-xs text-surface-500">
-            Install the Yaver CLI on your machine and run <code className="rounded bg-surface-800 px-1.5 py-0.5 text-surface-300">yaver auth</code> to register.
+            Add your box from the Yaver app on your phone. Its PC then shows up under My PCs.
           </p>
-          <Link href="/download" className="btn-secondary px-4 py-2 text-sm">
-            Download Yaver
+          <Link href="/pcs" className="btn-secondary px-4 py-2 text-sm">
+            My PCs
           </Link>
         </div>
       )

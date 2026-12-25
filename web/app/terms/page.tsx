@@ -22,8 +22,8 @@ export default function TermsOfServicePage() {
           Please read these Terms of Service (&ldquo;Terms&rdquo; or &ldquo;Agreement&rdquo;)
           carefully. This is a legal agreement between you (&ldquo;you,&rdquo; &ldquo;your,&rdquo;
           or &ldquo;End-User&rdquo;) and SIMKAB ELEKTRIK (&ldquo;we,&rdquo; &ldquo;us,&rdquo; or
-          &ldquo;Developer&rdquo;) concerning your use of the Yaver application, desktop agent,
-          CLI tool, and related services (the &ldquo;Service&rdquo;), made available through
+          &ldquo;Developer&rdquo;) concerning your use of the Yaver Box, the Yaver applications,
+          and related services (the &ldquo;Service&rdquo;), made available through
           Apple&apos;s App Store, Google Play Store, and our website at yaver.io.
         </p>
         <p>
@@ -52,7 +52,7 @@ export default function TermsOfServicePage() {
           2.1 Subject to your compliance with this Agreement, SIMKAB ELEKTRIK grants you a
           limited, non-exclusive, non-transferable license to download, install, and use the
           Service on devices you own or control, solely for your personal or internal business
-          use in software development and related activities.
+          use to see and control computers that you own or are permitted to use.
         </p>
         <p>
           2.2 You may not rent, lease, lend, sell, redistribute, sublicense, reverse-engineer,
@@ -63,21 +63,26 @@ export default function TermsOfServicePage() {
           3. Description of Service
         </h2>
         <p>
-          3.1 Yaver is a peer-to-peer development tool that enables you to interact with Claude
-          AI from any device by connecting directly to your development machines. The Service
-          consists of:
+          3.1 Yaver is a box that you place next to a PC. It connects to the PC&apos;s screen
+          output and to a USB port, so that you can see the PC&apos;s real screen and use its
+          keyboard, mouse and power from another device, without installing software on that
+          PC. The Service consists of:
         </p>
         <ul className="list-disc space-y-2 pl-6">
-          <li>A mobile application (iOS and Android) for sending tasks and viewing output</li>
-          <li>A desktop agent (macOS, Windows, Linux) that runs Claude CLI on your machine</li>
-          <li>A CLI tool for terminal-based interaction</li>
-          <li>A web application for authentication and account management</li>
-          <li>A backend service for authentication and peer device discovery only</li>
+          <li>The Yaver Box and its USB stick, and the software that runs on them</li>
+          <li>A mobile application (iOS and Android) for setting up a box and for seeing and controlling the PC</li>
+          <li>A desktop application (macOS, Windows, Linux) and a web application for seeing and controlling the PC</li>
+          <li>A backend service for sign-in, for finding your boxes, and for sharing a box with people you invite</li>
         </ul>
         <p>
-          3.2 The Service uses a peer-to-peer architecture. Your code, prompts, and AI outputs
-          are transmitted directly between your devices and are never stored on or transmitted
-          through our servers.
+          3.2 Yaver has no artificial intelligence of its own. It can start programs that are
+          already on your PC, in the way a person at its keyboard would. Those programs are
+          provided by their own makers and are not part of the Service.
+        </p>
+        <p>
+          3.3 Where possible your app connects to your box directly. Where that is not possible,
+          the connection is carried by our servers as described in our Privacy Policy. Our servers are
+          designed not to store the picture of your PC&apos;s screen or the keys you send.
         </p>
 
         <h2 className="!mt-10 border-b border-surface-800 pb-2 text-lg font-semibold text-surface-100">
@@ -88,9 +93,10 @@ export default function TermsOfServicePage() {
           Terms. You must not use the Service in any way that is unlawful, fraudulent, or harmful.
         </p>
         <p>
-          4.2 You are solely responsible for ensuring that your use of Claude AI through the
-          Service complies with Anthropic&apos;s usage policies and any applicable laws and
-          regulations.
+          4.2 You may use the Service only with computers that you own or that you are
+          permitted to control. You are solely responsible for ensuring that your use of the
+          Service, and of any program you start on a PC through it, complies with the terms of
+          that program&apos;s provider and with any applicable laws and regulations.
         </p>
         <p>
           4.3 You are responsible for maintaining the security of your devices and network
@@ -101,13 +107,13 @@ export default function TermsOfServicePage() {
           5. Third-Party Services
         </h2>
         <p>
-          5.1 The Service integrates with third-party services including Anthropic&apos;s Claude
-          AI and authentication providers (Apple, Google, Microsoft). You agree to comply with
+          5.1 The Service integrates with third-party services including authentication
+          providers (Apple, Google, Microsoft). You agree to comply with
           the applicable terms of those third-party services.
         </p>
         <p>
           5.2 We are not responsible for the availability, accuracy, or content of third-party
-          services. Your use of Claude AI is subject to Anthropic&apos;s terms of service.
+          services. Programs that you start on your PC through the Service are subject to their own providers&apos; terms.
         </p>
 
         <h2 className="!mt-10 border-b border-surface-800 pb-2 text-lg font-semibold text-surface-100">
@@ -149,7 +155,7 @@ export default function TermsOfServicePage() {
         </p>
         <p>
           8.2 We do not warrant that the Service will be uninterrupted, error-free, or secure.
-          We do not guarantee the accuracy or reliability of any AI-generated output.
+          We do not guarantee that a PC can be reached, switched on, or controlled at any given time.
         </p>
         <p>
           8.3 If the Service fails to conform to any applicable warranty, you may notify Apple
@@ -167,9 +173,10 @@ export default function TermsOfServicePage() {
           ANY LOSS OF DATA, USE, GOODWILL, OR OTHER INTANGIBLE LOSSES.
         </p>
         <p>
-          9.2 You acknowledge that AI-generated outputs may contain errors or inaccuracies.
-          You are solely responsible for reviewing and validating any code or content generated
-          through the Service before using it in production.
+          9.2 You acknowledge that keys, mouse actions and power commands sent through the
+          Service act on the real PC. You are solely responsible for what is typed, which
+          programs are stopped, and when the PC is switched off or restarted, including any
+          unsaved work that is lost as a result.
         </p>
 
         <h2 className="!mt-10 border-b border-surface-800 pb-2 text-lg font-semibold text-surface-100">

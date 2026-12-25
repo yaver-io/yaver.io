@@ -3,9 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Suspense } from "react";
-import { CONVEX_URL } from "@/lib/constants";
-import { hasRegisteredMachine } from "@/lib/onboarding";
-import { sanitizeReturnTo } from "@/lib/oauth";
+import { SIGNED_IN_HOME, signInDestination } from "@/lib/signInNext";
 
 function CallbackHandler() {
   const searchParams = useSearchParams();
@@ -15,7 +13,7 @@ function CallbackHandler() {
   useEffect(() => {
     const token = searchParams.get("token");
     const errorParam = searchParams.get("error");
-    const returnTo = sanitizeReturnTo(searchParams.get("return"));
+    const returnTo = signInDestination(searchParams);
 
     if (errorParam) {
       setError(errorParam);
@@ -34,35 +32,8 @@ function CallbackHandler() {
       // Also set as cookie for server-side access
       document.cookie = `yaver_auth_token=${token}; path=/; max-age=${60 * 60 * 24 * 30}; secure; samesite=lax`;
 
-      // Validate token and check survey status
-      fetch(`${CONVEX_URL}/auth/validate`, {
-        method: "GET",
-        headers: { Authorization: `Bearer ${token}` },
-      })
-        .then((res) => {
-          if (!res.ok) {
-            router.push(returnTo || "/dashboard");
-            return;
-          }
-          return res.json();
-        })
-        .then(async (data) => {
-          if (!data) return;
-          const raw = data.user ?? data;
-          if (!returnTo && !(raw?.surveyCompleted ?? false)) {
-            if (await hasRegisteredMachine(token)) {
-              router.push("/dashboard");
-              return;
-            }
-            router.push("/survey");
-            return;
-          }
-          router.push(returnTo || "/dashboard");
-        })
-        .catch(() => {
-          // On error, default to dashboard
-          router.push(returnTo || "/dashboard");
-        });
+      // Everybody lands on My PCs, or on the page that asked for sign-in.
+      router.push(returnTo || SIGNED_IN_HOME);
     } catch {
       setError("Failed to store authentication token.");
     }
