@@ -587,6 +587,10 @@ static void writeStatus() {
   doc["usbReady"] = usbMounted;
   doc["asleep"] = usbAsleep;
   doc["bios"] = usbMounted && hostIsBios();
+  // The PC's Caps Lock light, as the PC last set it (also in its BIOS). False
+  // while the PC has not said anything since the stick was plugged in. A PC
+  // that answers a Caps Lock press by changing this is not frozen.
+  doc["capsLock"] = usbMounted && capsLockOn;
   doc["armed"] = inputAllowed();
   doc["trusted"] = boxTrusted && controllerPaired;
   doc["board"] = kBoard;
@@ -1009,6 +1013,24 @@ static void usbEvent(void *, esp_event_base_t, int32_t event, void *) {
 static void ledEvent(void *, esp_event_base_t, int32_t, void *data) {
   const uint8_t leds = static_cast<arduino_usb_hid_keyboard_event_data_t *>(data)->leds;
   if (!hostIsBios()) capsLockOn = leds & LED_CAPSLOCK;
+}
+
+// The lights in the BIOS. A BIOS sends the keyboard lights as one bare byte
+// without a report id (boot protocol). The Arduino USB library looks for a
+// report id and drops that byte, or reads it as an id and the next byte as the
+// lights. This hook (see --wrap in platformio.ini) reads the byte itself while
+// the PC is in its BIOS and leaves every other report to the library.
+extern "C" {
+void __real_tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type, uint8_t const *buffer, uint16_t bufsize);
+void __wrap_tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type, uint8_t const *buffer, uint16_t bufsize) {
+  const bool bootLights = instance == 0 && hostIsBios() && report_id == 0 && buffer && bufsize >= 1 &&
+                          (report_type == HID_REPORT_TYPE_OUTPUT || report_type == HID_REPORT_TYPE_INVALID);
+  if (bootLights) {
+    capsLockOn = buffer[0] & KEYBOARD_LED_CAPSLOCK;
+    return;
+  }
+  __real_tud_hid_set_report_cb(instance, report_id, report_type, buffer, bufsize);
+}
 }
 
 static void wireBegin() {
