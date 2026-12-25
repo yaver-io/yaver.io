@@ -270,7 +270,7 @@ struct MachinePickerView: View {
         defer { connecting = nil }
 
         if d.needsAuth == true || d.controlPlaneStatus?.state == "needs-auth" {
-            error = "(d.displayName) is running but signed out. Approve its sign-in from your phone or run `yaver auth` on the machine."
+            error = "\(d.displayName) is on but signed out. Sign it in from the Yaver app on your phone."
             return
         }
 

@@ -6,7 +6,7 @@
     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
     <StackPanel>
       <TextBlock Text="YAVER" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
-      <TextBlock Text="Your coding machines, from the sofa." FontSize="40" FontWeight="SemiBold" Margin="0,8,0,28" />
+      <TextBlock Text="Your PCs, from the sofa." FontSize="40" FontWeight="SemiBold" Margin="0,8,0,28" />
     </StackPanel>
 
     <Grid Grid.Row="1">
