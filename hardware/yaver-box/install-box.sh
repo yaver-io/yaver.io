@@ -15,7 +15,9 @@ command -v nmcli >/dev/null || { echo "this needs a Raspberry Pi OS with Network
 
 apt-get install -y --no-install-recommends bluez network-manager dnsmasq-base iw iproute2 iputils-ping \
   python3-nacl python3-dbus python3-gi python3-pip python3-spidev python3-gpiozero python3-lgpio python3-pil \
-  fonts-dejavu-core
+  fonts-dejavu-core tesseract-ocr tesseract-ocr-eng
+# tesseract: the box reads the PC's program list and AI tool list from the picture
+# (desktop/agent/box_recipes.go). Without it those answer KVM_READ_UNAVAILABLE.
 # Not in Raspberry Pi OS. What it needs came from apt above.
 pip3 install --quiet --break-system-packages --no-deps bluezero==0.9.1
 
