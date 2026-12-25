@@ -53,8 +53,8 @@ in 24 h.
 
 - Commits this round: `3ff5a6e6` (tvOS project file), plus this report.
 - `main` moved during the round (relay/backend/box commits up to 876b16fa). The box bundle was rebuilt at
-  3ff5a6e6 so it carries the newer box code. The CLI binaries and stick firmware are from 51f8c7f; their source
-  dirs changed only in the agent (17 files), not in the firmware.
+  3ff5a6e6 so it carries the newer box code. The CLI binaries and stick firmware are from 51f8c7f. After the report was first written, another session
+  pushed b549d161 "Stick 0.1.3", so the 0.1.2 firmware built here is no longer the newest source.
 - Another session queued `yaver-box-image` / `yaver-native-compiles` / `yaver-native-stick-fw` jobs on the mini
   during this round; they are not part of this report.
 - PlatformIO was installed for the firmware build in a venv on the mini's external volume, not in the repo.
