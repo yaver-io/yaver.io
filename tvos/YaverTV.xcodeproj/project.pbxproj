@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0AC91F74BBEB6DF53E917FF4 /* PCLiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74A354335C8439CF1574377A /* PCLiveView.swift */; };
 		0AEECA73B0908A0415B8654C /* WakeProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76EA211ABDF521DD6CC22C3 /* WakeProgressView.swift */; };
 		0B73B4DE4DEB8BA5F3F1075D /* YaverDictationField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A900B18B742454D4D6C7359 /* YaverDictationField.swift */; };
 		0F3AD5C101105E22CCC5C114 /* AppleSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5B1B48A87472E6256348AC5 /* AppleSignIn.swift */; };
@@ -36,10 +37,12 @@
 		7E0CEDAA389C30B231F33D93 /* MachinePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC389C91C8B5382905D6194B /* MachinePickerView.swift */; };
 		812D0A475176A47B5F8B7695 /* BoxlessCredentialSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACCF092B4BD1BC1CC9DAA844 /* BoxlessCredentialSource.swift */; };
 		81DB028736C4430E2622C6F9 /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB4A93B698F49F0230F8DABF /* SessionView.swift */; };
+		82D80DF91ACD492496FBCEC1 /* yaver-login-wordmark-light.png in Resources */ = {isa = PBXBuildFile; fileRef = 1E6E9B680E701DC27F124C4F /* yaver-login-wordmark-light.png */; };
 		852CC39FBF2CFDEF2DCD3BB1 /* AddBoxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3856FA2ADBC347EA996932EA /* AddBoxView.swift */; };
 		859933A9F2FF6DBD55DA507D /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0279D581187CF7B6DAB53B5 /* DashboardView.swift */; };
 		89B47BE583D9BB29091D01CB /* TVSSHView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DB70CDEE789AA243F43BCD4 /* TVSSHView.swift */; };
 		8D8ABF84CE07DFF5DCA0C28A /* WebPreviewStreamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13B09883C3220F3715E4F3DF /* WebPreviewStreamView.swift */; };
+		8E0117B2B27DC2AFB0FC44C5 /* BoxLiveClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D2FFAE1CCF3046309D65F16 /* BoxLiveClient.swift */; };
 		8F7FD72900FD7A382640EDAA /* VibingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B5FCD77426D42F65FEB0D0A /* VibingView.swift */; };
 		8FEEAFB430FCFEB954769889 /* BoxlessCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 538F76DE5F0CE7ABB59354A3 /* BoxlessCodeView.swift */; };
 		928CCC06D104DE0E15FC5A18 /* UpdateAgentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FAE4341960BE9EA05DE082D /* UpdateAgentView.swift */; };
@@ -71,7 +74,6 @@
 		E0D42899FE615119C171E320 /* TaskRuntimePlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F41D8521019355088BB2706 /* TaskRuntimePlan.swift */; };
 		E6360E3A224D67440371A632 /* ProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C67130BF2C4EAD354C30FF32 /* ProjectsView.swift */; };
 		EC7C19BB4F488F251D7496A2 /* CredentialHandoffInteropTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15A2E3F6614B8AD75EEA4B08 /* CredentialHandoffInteropTests.swift */; };
-		ECB92654CB0916C9666FF835 /* yaver-login-wordmark-light.png in Resources */ = {isa = PBXBuildFile; fileRef = 25BA2FE606DA48817A3C70AE /* yaver-login-wordmark-light.png */; };
 		EEEB8D804BA1E102F39CD2E0 /* RemoteRuntimeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CED29C305D92275C2606A73C /* RemoteRuntimeModels.swift */; };
 		F11E91B775049F67B1E1DBBD /* TVStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D93BE855A64A77006245855 /* TVStudioView.swift */; };
 		F6D6FD0612F8F2E9DD6D3A5C /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 407EAB8C318A209F3AE94A17 /* SignInView.swift */; };
@@ -104,10 +106,11 @@
 		13160FC9012BA60947E3FE74 /* VibingPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VibingPlan.swift; sourceTree = "<group>"; };
 		13B09883C3220F3715E4F3DF /* WebPreviewStreamView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPreviewStreamView.swift; sourceTree = "<group>"; };
 		15A2E3F6614B8AD75EEA4B08 /* CredentialHandoffInteropTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialHandoffInteropTests.swift; sourceTree = "<group>"; };
+		1E6E9B680E701DC27F124C4F /* yaver-login-wordmark-light.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "yaver-login-wordmark-light.png"; sourceTree = "<group>"; };
 		2168C1CC5D76DE846256CFAD /* TokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenStore.swift; sourceTree = "<group>"; };
-		25BA2FE606DA48817A3C70AE /* yaver-login-wordmark-light.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "yaver-login-wordmark-light.png"; sourceTree = "<group>"; };
 		276D29BCA1F4A3A8DD33A6D3 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		2A900B18B742454D4D6C7359 /* YaverDictationField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YaverDictationField.swift; sourceTree = "<group>"; };
+		2D2FFAE1CCF3046309D65F16 /* BoxLiveClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoxLiveClient.swift; sourceTree = "<group>"; };
 		2F558EBFDD66510DEF9FEFB4 /* YaverTVUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = YaverTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		30B780D2E7490982C5B7E328 /* AgentClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentClient.swift; sourceTree = "<group>"; };
 		35EB3210C08FB622ECCBF15C /* YaverNativeCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YaverNativeCatalog.swift; sourceTree = "<group>"; };
@@ -129,6 +132,7 @@
 		706F27D55F944D59C8ECD555 /* TasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksView.swift; sourceTree = "<group>"; };
 		71087255383CB959DB30A9E6 /* DeviceCodeDeliveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCodeDeliveryTests.swift; sourceTree = "<group>"; };
 		72C2006AA5DE6D7B3F706F05 /* VibingPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VibingPlanTests.swift; sourceTree = "<group>"; };
+		74A354335C8439CF1574377A /* PCLiveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCLiveView.swift; sourceTree = "<group>"; };
 		7F41D8521019355088BB2706 /* TaskRuntimePlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskRuntimePlan.swift; sourceTree = "<group>"; };
 		8B47351433BB0B87175F60EA /* MachineRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachineRegistry.swift; sourceTree = "<group>"; };
 		8D93BE855A64A77006245855 /* TVStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVStudioView.swift; sourceTree = "<group>"; };
@@ -196,6 +200,7 @@
 				ACCF092B4BD1BC1CC9DAA844 /* BoxlessCredentialSource.swift */,
 				0040D8EF80EF80251239D541 /* BoxlessDeepSeekClient.swift */,
 				3DB2DF3A66DAE025B2B780C8 /* BoxLifecycle.swift */,
+				2D2FFAE1CCF3046309D65F16 /* BoxLiveClient.swift */,
 				F9153BD847AA22692E65287D /* CredentialHandoff.swift */,
 				CFD8EEDEC85690973786CB73 /* CredentialStore.swift */,
 				9383688971427E7DF15B2D1C /* FailureSignals.swift */,
@@ -222,15 +227,6 @@
 			path = YaverTV;
 			sourceTree = "<group>";
 		};
-		1540CFB649696A58BEE64BC3 /* yaver */ = {
-			isa = PBXGroup;
-			children = (
-				BFA65624DA653ED2C6C43EAE /* mobile */,
-			);
-			name = yaver;
-			path = ..;
-			sourceTree = "<group>";
-		};
 		2735A7C7C60089638C70371B /* YaverTVUITests */ = {
 			isa = PBXGroup;
 			children = (
@@ -241,12 +237,12 @@
 			path = YaverTVUITests;
 			sourceTree = "<group>";
 		};
-		2B460C088CB957DCAAAC4141 /* branding */ = {
+		560FDE1F3B58EBC4C34DBBE9 /* assets */ = {
 			isa = PBXGroup;
 			children = (
-				25BA2FE606DA48817A3C70AE /* yaver-login-wordmark-light.png */,
+				A985642E4ADC449C74A31B0A /* branding */,
 			);
-			path = branding;
+			path = assets;
 			sourceTree = "<group>";
 		};
 		71282555B3437D21B4A181FA /* Views */ = {
@@ -259,6 +255,7 @@
 				DFF6CEE51B6A221D57E35F68 /* DroidStreamView.swift */,
 				DBF063F0AE76E23D574B56F7 /* FeedbackView.swift */,
 				CC389C91C8B5382905D6194B /* MachinePickerView.swift */,
+				74A354335C8439CF1574377A /* PCLiveView.swift */,
 				C67130BF2C4EAD354C30FF32 /* ProjectsView.swift */,
 				F656E1723EA3FA1FA0C7CE46 /* RemoteRuntimeWebRTCView.swift */,
 				E202BFD986DE7C7B55C7F3F4 /* RuntimeDashboardView.swift */,
@@ -283,32 +280,33 @@
 			path = Views;
 			sourceTree = "<group>";
 		};
-		79AE01D3B0791F4AD0914E56 /* assets */ = {
+		9E243F830C2C328EED8D0EB7 /* yaver.io */ = {
 			isa = PBXGroup;
 			children = (
-				2B460C088CB957DCAAAC4141 /* branding */,
+				FA4DCCEE7E62C57946D09C8A /* mobile */,
 			);
-			path = assets;
+			name = yaver.io;
+			path = ..;
+			sourceTree = "<group>";
+		};
+		A985642E4ADC449C74A31B0A /* branding */ = {
+			isa = PBXGroup;
+			children = (
+				1E6E9B680E701DC27F124C4F /* yaver-login-wordmark-light.png */,
+			);
+			path = branding;
 			sourceTree = "<group>";
 		};
 		AD227DAE013B4D6B7FE365D1 = {
 			isa = PBXGroup;
 			children = (
 				F11FA4A6D2EC2E8146CC9E91 /* Packages */,
-				1540CFB649696A58BEE64BC3 /* yaver */,
+				9E243F830C2C328EED8D0EB7 /* yaver.io */,
 				04030A85432F4E287B1A04E7 /* YaverTV */,
 				FFF5EADFCBAE2A1555B317FD /* YaverTVTests */,
 				2735A7C7C60089638C70371B /* YaverTVUITests */,
 				D6587CEE72510E3268F9262F /* Products */,
 			);
-			sourceTree = "<group>";
-		};
-		BFA65624DA653ED2C6C43EAE /* mobile */ = {
-			isa = PBXGroup;
-			children = (
-				79AE01D3B0791F4AD0914E56 /* assets */,
-			);
-			path = mobile;
 			sourceTree = "<group>";
 		};
 		D6587CEE72510E3268F9262F /* Products */ = {
@@ -327,6 +325,14 @@
 				F4DF69C0736F42DE766E67A5 /* PlainSSH */,
 			);
 			name = Packages;
+			sourceTree = "<group>";
+		};
+		FA4DCCEE7E62C57946D09C8A /* mobile */ = {
+			isa = PBXGroup;
+			children = (
+				560FDE1F3B58EBC4C34DBBE9 /* assets */,
+			);
+			path = mobile;
 			sourceTree = "<group>";
 		};
 		FFF5EADFCBAE2A1555B317FD /* YaverTVTests */ = {
@@ -458,7 +464,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BA1C4E5FB968311F8B9C37C7 /* Assets.xcassets in Resources */,
-				ECB92654CB0916C9666FF835 /* yaver-login-wordmark-light.png in Resources */,
+				82D80DF91ACD492496FBCEC1 /* yaver-login-wordmark-light.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -490,6 +496,7 @@
 				22B21BB28D6FC910AA51413E /* AppleTVRemoteView.swift in Sources */,
 				16587396CA5360A34F2C4342 /* Backend.swift in Sources */,
 				3338C731056621FCCE8FE13A /* BoxLifecycle.swift in Sources */,
+				8E0117B2B27DC2AFB0FC44C5 /* BoxLiveClient.swift in Sources */,
 				8FEEAFB430FCFEB954769889 /* BoxlessCodeView.swift in Sources */,
 				812D0A475176A47B5F8B7695 /* BoxlessCredentialSource.swift in Sources */,
 				CC251EEE9B8247F7E633165D /* BoxlessDeepSeekClient.swift in Sources */,
@@ -506,6 +513,7 @@
 				28F88FA5024DEAE3CEBE040F /* MachineRegistry.swift in Sources */,
 				1A6CB9DFD7829D4144D6A82D /* Models.swift in Sources */,
 				BA38FFCFED1DC4D4EE799E82 /* OAuthSignIn.swift in Sources */,
+				0AC91F74BBEB6DF53E917FF4 /* PCLiveView.swift in Sources */,
 				E6360E3A224D67440371A632 /* ProjectsView.swift in Sources */,
 				EEEB8D804BA1E102F39CD2E0 /* RemoteRuntimeModels.swift in Sources */,
 				6ADE17F0073254B1F4424366 /* RemoteRuntimeWebRTCView.swift in Sources */,
