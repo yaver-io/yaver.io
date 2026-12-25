@@ -57,6 +57,11 @@ fun WearApp(
     onAppearance: (String) -> Unit,
     privateVpsUrl: String,
     onPrivateVps: (String?) -> Unit,
+    // Box product (25.12.2026): the face is the PC behind the box.
+    pcConfig: io.yaver.wear.StandaloneEndpointConfig? = null,
+    pcToken: String = "",
+    backend: io.yaver.wear.Backend? = null,
+    onSignedIn: (token: String, boxUrl: String) -> Unit = { _, _ -> },
 ) {
     val line by WatchState.line.collectAsState()
     val phase by WatchState.phase.collectAsState()
@@ -65,6 +70,8 @@ fun WearApp(
     val appearanceTheme by WatchState.appearanceTheme.collectAsState()
     var confirmRemoval by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var signingIn by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
 
     // Wall-clock bound on Phase.Working: the only prior exit was a later
     // phone→watch push, so a lost Data Layer message or a phone that died
@@ -130,18 +137,26 @@ fun WearApp(
                     onClose = { showSettings = false },
                 )
 
-                else -> MainScreen(
-                    line = line,
-                    phase = phase,
-                    phoneReachable = phoneReachable,
-                    onRecord = onRecord,
-                    onIntent = onIntent,
-                    canRemoveDevice = canRemoveDevice,
-                    onRemoveDevice = { confirmRemoval = true },
+                signingIn && backend != null -> BoxSignInScreen(
+                    backend = backend,
+                    onDone = { token, url -> signingIn = false; onSignedIn(token, url) },
+                    onClose = { signingIn = false },
+                )
+
+                showMore -> MoreScreen(
                     appearanceTheme = appearanceTheme,
                     onAppearance = onAppearance,
-                    onSettings = { showSettings = true },
+                    onPrivateVps = { showMore = false; showSettings = true },
+                    canRemoveDevice = canRemoveDevice,
+                    onRemoveDevice = { showMore = false; confirmRemoval = true },
+                    onClose = { showMore = false },
                 )
+
+                // The old voice face (MainScreen) is out of the navigation;
+                // its code stays until the old product is removed.
+                pcConfig != null -> PcPowerScreen(cfg = pcConfig, token = pcToken, onSettings = { showMore = true })
+
+                else -> SignInPrompt(onSignIn = { signingIn = true }, onSettings = { showMore = true })
             }
         }
     }
@@ -224,6 +239,47 @@ private fun MainScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SignInPrompt(onSignIn: () -> Unit, onSettings: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("Sign in on the watch to see your PC.", textAlign = TextAlign.Center, style = MaterialTheme.typography.title3)
+        Spacer(modifier = Modifier.height(8.dp))
+        Button(onClick = onSignIn) { Text("Sign in") }
+        Chip(label = { Text("Settings") }, onClick = onSettings, colors = ChipDefaults.secondaryChipColors())
+    }
+}
+
+@Composable
+private fun MoreScreen(
+    appearanceTheme: String,
+    onAppearance: (String) -> Unit,
+    onPrivateVps: () -> Unit,
+    canRemoveDevice: Boolean,
+    onRemoveDevice: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Chip(
+            label = { Text(if (appearanceTheme == "light") "Dark look" else "Light look") },
+            onClick = { onAppearance(if (appearanceTheme == "light") "dark" else "light") },
+            colors = ChipDefaults.secondaryChipColors(),
+        )
+        Chip(label = { Text("Private VPS URL") }, onClick = onPrivateVps, colors = ChipDefaults.secondaryChipColors())
+        if (canRemoveDevice) {
+            Chip(label = { Text("Remove box") }, onClick = onRemoveDevice, colors = ChipDefaults.secondaryChipColors())
+        }
+        Button(onClick = onClose) { Text("Back") }
     }
 }
 

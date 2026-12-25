@@ -44,6 +44,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var dictationLauncher: ActivityResultLauncher<Intent>
     private var sessionClient: SessionClient? = null
 
+    /** The box this watch signed in to, or null (shows the sign-in prompt). */
+    private val pcConfig = androidx.compose.runtime.mutableStateOf<io.yaver.wear.StandaloneEndpointConfig?>(null)
+
     /** The last transcript we tried to send — re-sent once a wake completes so
      *  the user doesn't have to speak it again after the box comes back. */
     private var pendingTranscript: String? = null
@@ -74,6 +77,7 @@ class MainActivity : ComponentActivity() {
                 bearerToken = StandaloneStore.token(this),
             )
             refreshStandaloneSessionOnLaunch()
+            pcConfig.value = StandaloneStore.endpointConfig(this)
         }
 
         // Register the dictation result callback. On a good transcript we send a
@@ -88,10 +92,8 @@ class MainActivity : ComponentActivity() {
             onTranscript(transcript)
         }
 
+        // The old SSH entry is out of the watch app (box product, 25.12.2026).
         setContent {
-            androidx.compose.foundation.layout.Column {
-                androidx.compose.ui.viewinterop.AndroidView(factory = { context -> android.widget.Button(context).apply { text = "SSH panes · no Yaver sign-in"; setOnClickListener { context.startActivity(android.content.Intent(context, io.yaver.plainssh.PlainSSHActivity::class.java)) } } })
-
             WearApp(
                 onRecord = { startDictation() },
                 onConfirm = { token -> onConfirm(token, WatchProtocol.ConfirmReply.CONFIRM) },
@@ -107,11 +109,23 @@ class MainActivity : ComponentActivity() {
                     StandaloneStore.clear(this@MainActivity)
                     StandaloneStore.setPrivateVpsUrl(this@MainActivity, value)
                     sessionClient = null
+                    pcConfig.value = null
                     WatchState.setLine("VPS saved — sign in again")
                 },
+                pcConfig = pcConfig.value,
+                pcToken = StandaloneStore.token(this@MainActivity),
+                backend = backend(),
+                onSignedIn = { token, boxUrl ->
+                    StandaloneStore.save(this@MainActivity, token = token, boxUrl = boxUrl)
+                    StandaloneStore.setOptIn(this@MainActivity, true)
+                    sessionClient = SessionClient(
+                        endpointConfig = StandaloneStore.endpointConfig(this@MainActivity),
+                        bearerToken = token,
+                    )
+                    pcConfig.value = StandaloneStore.endpointConfig(this@MainActivity)
+                    haptics.success()
+                },
             )
-
-            }
         }
 
         // Probe phone reachability once so the UI can hint standalone if needed.
@@ -206,6 +220,7 @@ class MainActivity : ComponentActivity() {
                 )
                 StandaloneStore.clear(this@MainActivity)
                 sessionClient = null
+                pcConfig.value = null
                 WatchState.setPhase(WatchState.Phase.Idle)
                 WatchState.setLine("Box removed from Yaver")
                 haptics.success()

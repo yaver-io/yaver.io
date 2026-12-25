@@ -9,23 +9,23 @@
 //   if reply is confirm-needed → ConfirmView sheet (store.pendingConfirm)
 //   if reply is working → spinner until the phone/agent wakes us with a summary
 
+//
+// Box product (25.12.2026): the screen is now the PC behind the Yaver box — is
+// it on, turn it on, restart it (PcPowerView). The voice line, SSH and the
+// companion hint are out of the screen; their code stays until the old
+// product is removed on its own.
+
 import SwiftUI
-import PlainSSH
 
 struct RootView: View {
     @EnvironmentObject var store: WatchStore
     @State private var showSettings = false
-    @State private var plainSSH = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    Button("SSH panes") { plainSSH = true }
-                    resultLine
-                    recordButton
-                    catalogHint
-                    transportHint
+                    pcPanel
                 }
                 .padding(.horizontal, 6)
                 .padding(.top, 4)
@@ -42,13 +42,28 @@ struct RootView: View {
                     Task { await store.sendConfirm(token: pending.token, reply: reply) }
                 }
             }
-            .sheet(isPresented: $plainSSH) { PlainSSHView(approvalBackend: Backend.convexSiteURL, approvalToken: store.token) }
             .sheet(isPresented: $showSettings) { SettingsView() }
             // Fold phone→watch background pushes (task-completion wake) into the
             // same reduce path as a direct reply.
             .onReceive(store.phone.$lastPushedReply.compactMap { $0 }) { reply in
                 store.absorb(reply)
             }
+        }
+    }
+
+    /// The PC, or how to reach it.
+    @ViewBuilder private var pcPanel: some View {
+        if store.hasStandaloneCreds, let box = store.box {
+            PcPowerView(token: store.token, box: box)
+        } else {
+            VStack(spacing: 8) {
+                Image(systemName: "pc").font(.system(size: 28)).foregroundStyle(.secondary)
+                Text("Sign in on the watch to see your PC.")
+                    .font(.system(size: 16, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                Button("Sign in") { showSettings = true }
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 
