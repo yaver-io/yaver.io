@@ -268,7 +268,8 @@ if [ -n "$SSH_KEY" ]; then
   grep -q '^ssh-' "$SSH_KEY" || grep -q '^ecdsa-' "$SSH_KEY" || die "$SSH_KEY does not look like a public key"
   cp "$SSH_KEY" "$stage/ssh-key.pub"
 fi
-ver="$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || date +%Y%m%d)"
+# Date + commit: the repo's tags belong to other products (web-v…), so describe would mislabel the box.
+ver="$(date +%Y%m%d)-$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo local)"
 echo "${ver//\//-}" > "$stage/version"
 cp "$0" "$stage/build-box-image.sh"
 
@@ -279,14 +280,20 @@ case "$(uname -s)" in
     ;;
   Darwin)
     command -v colima >/dev/null || die "on macOS this needs Colima (brew install colima docker), or run it on a Linux machine"
-    # Its own Colima home, so no other Colima machine on this Mac is touched.
-    export COLIMA_HOME="$WORK/colima"
+    # Its own Colima home and Lima home, so no other Colima machine on this Mac is
+    # touched (a ~/.colima link elsewhere is not followed).
+    export COLIMA_HOME="$WORK/colima" LIMA_HOME="$WORK/colima/_lima"
     say "starting the Colima machine $COLIMA_PROFILE (aarch64, 2 CPU, 2 GB)"
     tmo 900 colima start "$COLIMA_PROFILE" --arch aarch64 --cpu 2 --memory 2 --disk 20 \
       --mount "$WORK/cache:w" --mount "$WORK/stage:w" --mount "$WORK/out:w" >/dev/null
+    # Stopping the machine signals the process group that started its ssh link,
+    # which is this script: run the stop in a new group and ignore TERM meanwhile,
+    # or the script dies (exit 143) and the machine keeps running.
+    own_group() { perl -e 'setpgrp(0,0); exec @ARGV' "$@"; }
     stop_vm() {
-      colima stop "$COLIMA_PROFILE" >/dev/null 2>&1 || true
-      [ $KEEP_VM -eq 1 ] || colima delete -f "$COLIMA_PROFILE" >/dev/null 2>&1 || true
+      trap '' TERM
+      own_group colima stop "$COLIMA_PROFILE" >/dev/null 2>&1 || true
+      [ $KEEP_VM -eq 1 ] || own_group colima delete -f "$COLIMA_PROFILE" >/dev/null 2>&1 || true
     }
     trap stop_vm EXIT
     tmo 11000 colima ssh -p "$COLIMA_PROFILE" -- sudo timeout 10800 bash "$stage/build-box-image.sh" --inside "$WORK"
