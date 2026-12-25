@@ -206,6 +206,41 @@ namespace YaverXbox.Services
             return file;
         }
 
+        // ── The PC behind a Yaver box (box product, 25.12.2026) ──────────────
+        // Same box routes as the phone and the Apple TV (desktop/agent/box_routes.go).
+        // A refusal carries the box's reason code (KVM_...) in the exception text.
+
+        public async Task<JsonObject> BoxAsync(string token, MachineRow machine, RelayRoute relay, HttpMethod method, string path, JsonObject body = null)
+        {
+            using (var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+            {
+                var response = await SendAgentAsync(method, machine, relay, path, token, body, cancel.Token);
+                var text = await response.Content.ReadAsStringAsync();
+                JsonObject json;
+                if (!JsonObject.TryParse(string.IsNullOrWhiteSpace(text) ? "{}" : text, out json)) json = new JsonObject();
+                if (!response.IsSuccessStatusCode)
+                {
+                    var code = Text(json, "code");
+                    var error = Text(json, "error");
+                    var reason = string.Join(": ", new[] { code, error }.WhereNotEmpty());
+                    if (reason.Length == 0) reason = "The box didn't answer (HTTP " + (int)response.StatusCode + ")";
+                    throw new HttpRequestException(reason);
+                }
+                return json;
+            }
+        }
+
+        public async Task<byte[]> FrameAsync(string token, MachineRow machine, RelayRoute relay)
+        {
+            using (var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            {
+                var response = await SendAgentAsync(HttpMethod.Get, machine, relay, "/capture/frame.jpg", token, null, cancel.Token);
+                if (!response.IsSuccessStatusCode) return null;
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                return bytes.Length > 0 ? bytes : null;
+            }
+        }
+
         private async Task<HttpResponseMessage> SendPlatformAsync(HttpMethod method, string path, string token)
         {
             var request = new HttpRequestMessage(method, ApiOrigin + path);
@@ -214,7 +249,10 @@ namespace YaverXbox.Services
             return await http.SendAsync(request);
         }
 
-        private async Task<HttpResponseMessage> SendAgentAsync(HttpMethod method, MachineRow machine, RelayRoute relay, string path, string token)
+        private Task<HttpResponseMessage> SendAgentAsync(HttpMethod method, MachineRow machine, RelayRoute relay, string path, string token) =>
+            SendAgentAsync(method, machine, relay, path, token, null, CancellationToken.None);
+
+        private async Task<HttpResponseMessage> SendAgentAsync(HttpMethod method, MachineRow machine, RelayRoute relay, string path, string token, JsonObject body, CancellationToken cancellation)
         {
             if (machine == null || string.IsNullOrWhiteSpace(machine.DeviceId)) throw new InvalidOperationException("This machine has no device identity.");
             var url = relay.HttpUrl + "/d/" + Uri.EscapeDataString(machine.DeviceId) + path;
@@ -222,7 +260,8 @@ namespace YaverXbox.Services
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
             request.Headers.Add("X-Yaver-Surface", "xbox");
             if (!string.IsNullOrWhiteSpace(relay.Password)) request.Headers.Add("X-Relay-Password", relay.Password);
-            return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            if (body != null) request.Content = Json(body);
+            return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation);
         }
 
         private static StringContent Json(JsonObject body) => new StringContent(body.Stringify(), Encoding.UTF8, "application/json");

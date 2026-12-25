@@ -23,11 +23,14 @@
         </StackPanel>
       </StackPanel>
 
+      <!-- Box product (25.12.2026): the account's PCs on the left; the chosen
+           PC's picture, keys and power on the right. Controller: D-pad = arrow
+           keys, A = Enter, B = Esc on the PC while the picture has focus. -->
       <Grid x:Name="SignedInPanel" Visibility="Collapsed">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="2*" /></Grid.ColumnDefinitions>
         <StackPanel Margin="0,0,40,0">
-          <TextBlock Text="Machines" FontSize="32" FontWeight="SemiBold" />
-          <TextBlock Text="Choose an authorized machine, inspect its tasks, and watch browser verification recordings."
+          <TextBlock Text="Your PCs" FontSize="32" FontWeight="SemiBold" />
+          <TextBlock Text="Choose a PC to see its screen."
                      FontSize="20" Opacity="0.68" TextWrapping="Wrap" Margin="0,8,0,20" />
           <ListView x:Name="MachineList" IsItemClickEnabled="True" ItemClick="MachineList_ItemClick" SelectionMode="Single">
             <ListView.ItemTemplate>
@@ -43,22 +46,37 @@
               </DataTemplate>
             </ListView.ItemTemplate>
           </ListView>
-        </StackPanel>
-        <StackPanel Grid.Column="1" VerticalAlignment="Top">
-          <TextBlock Text="Verified tasks" FontSize="30" FontWeight="SemiBold" Margin="0,0,0,12" />
-          <ListView x:Name="TaskList" IsItemClickEnabled="True" ItemClick="TaskList_ItemClick" SelectionMode="Single" MaxHeight="330">
-            <ListView.ItemTemplate>
-              <DataTemplate>
-                <StackPanel Background="{StaticResource CardBackground}" Padding="18" Margin="0,0,0,10">
-                  <TextBlock Text="{Binding Title}" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding DisplayLine}" FontSize="16" Opacity="0.7" Margin="0,4,0,0" />
-                </StackPanel>
-              </DataTemplate>
-            </ListView.ItemTemplate>
-          </ListView>
-          <MediaElement x:Name="ProofPlayer" AreTransportControlsEnabled="True" AutoPlay="True" Height="240" Stretch="Uniform" Margin="0,14,0,14" />
-          <Button Content="Refresh machines" Click="RefreshMachines_Click" />
+          <Button Content="Refresh" Click="RefreshMachines_Click" />
           <Button Content="Sign out" Click="SignOut_Click" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" x:Name="PcPanel" Visibility="Collapsed">
+          <TextBlock x:Name="PcTitle" Text="PC" FontSize="30" FontWeight="SemiBold" Margin="0,0,0,12" />
+          <!-- A button, so the controller can focus the picture; while it has
+               focus the D-pad and A/B go to the PC (Picture_KeyDown, Picture_Click). -->
+          <Button x:Name="PictureFrame" Background="Black" Height="420" Padding="0" Margin="0"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                  KeyDown="Picture_KeyDown" Click="Picture_Click">
+            <Grid>
+              <Image x:Name="PcPicture" Stretch="Uniform" />
+              <TextBlock x:Name="PictureText" Text="Getting the PC's picture…" FontSize="24"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </Grid>
+          </Button>
+          <TextBlock x:Name="KeysText" Text="Select the picture to use the controller as keys." FontSize="18" Opacity="0.7" Margin="0,10,0,6" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal">
+            <Button Content="Esc" Click="Key_Click" Tag="esc" />
+            <Button Content="F2" Click="Key_Click" Tag="f2" />
+            <Button Content="F12" Click="Key_Click" Tag="f12" />
+            <Button Content="Del" Click="Key_Click" Tag="delete" />
+            <Button Content="Ctrl+Alt+Del" Click="Key_Click" Tag="ctrl+alt+delete" />
+          </StackPanel>
+          <TextBlock x:Name="PowerText" Text="Power" FontSize="24" FontWeight="SemiBold" Margin="0,12,0,0" />
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="TurnOnButton" Content="Turn on" Click="Power_Click" Tag="on" />
+            <Button x:Name="RestartButton" Content="Restart" Click="Power_Click" Tag="restart" />
+            <Button Content="Turn off" Click="Power_Click" Tag="off" />
+            <Button x:Name="ForceOffButton" Content="Force off" Click="Power_Click" Tag="force_off" Visibility="Collapsed" />
+          </StackPanel>
         </StackPanel>
       </Grid>
     </Grid>
