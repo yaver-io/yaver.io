@@ -907,6 +907,8 @@ Usage:
   yaver auth         Sign in to Yaver
   yaver auth --headless  Get a code to approve from another Yaver device
   yaver ssh <device>  Open a remote SSH session
+  yaver kvm status   Can the box see the PC's screen and press its keys
+  yaver kvm doctor   Check the box, its USB stick and the PC's picture, step by step
 
 Existing SSH over Tailscale works independently of Yaver sign-in.
 Run yaver help --all for additional commands.
@@ -914,9 +916,12 @@ Run yaver help --all for additional commands.
 }
 
 func printAdvancedUsage() {
-	fmt.Print(`Yaver — your AI coding agent, on your phone
+	fmt.Print(`Yaver — a box next to your PC: see its screen and use its keys from your phone
 
 Usage:
+  yaver kvm status  Can the box see the PC's screen and press its keys
+  yaver kvm doctor  Check the box, its USB stick and the PC's picture, step by step
+  yaver kvm         Everything else about the box and the PC (USB stick, picture, letting go of all keys)
   yaver push        Push-to-device helper for existing RN/Expo projects
   yaver push ios    Discover iOS app in this repo, build IPA, upload to TestFlight
   yaver push android  Discover Android app in this repo, build AAB, upload to Play internal testing
@@ -1013,13 +1018,6 @@ Usage:
   yaver microservice wrap --command "npm run worker" --write [--arm]  Wrap a repo worker as a durable Yaver companion
   yaver microservice detect [--repo DIR]  Propose yaver.companion.yaml for repo workers/crons
   yaver pipeline --test --deploy <target>  Build → test → deploy in one command
-  yaver loop add <spec.yaml>   Register an auto-dev loop from a .loop.yaml
-  yaver loop list              List registered loops and their status
-  yaver loop run <name>        Run one iteration of a loop (blocking)
-  yaver loop stop <name>       Stop a running loop immediately
-  yaver loop pause <name>      Pause a loop until resumed
-  yaver loop resume <name>     Resume a paused loop
-  yaver loop status <name>     Show detailed status for one loop
   yaver voice setup [--provider <name>]  Set up a voice provider (personaplex, openai)
   yaver voice serve      Start voice inference server (PersonaPlex)
   yaver voice status     Show voice provider status
@@ -1036,9 +1034,6 @@ Usage:
   yaver 2fa status             Show whether two-factor auth is enabled
   yaver 2fa enable             Enroll a TOTP authenticator app (optional)
   yaver 2fa disable            Remove two-factor auth from your account
-  yaver record start <run> <task>       Start recording for a task
-  yaver record stop  <run> <task>       Finalize a recording
-  yaver record drivers                  Show which recording drivers work here
   yaver expose --port <N> [--subdomain <name>]  Expose a local port via yaver.io subdomain
   yaver expose list            List active expose entries
   yaver expose stop [subdomain]  Stop exposing a subdomain (or all)

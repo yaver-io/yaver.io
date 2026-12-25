@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -406,6 +407,92 @@ func TestBoxDirectKeysMatchThePhone(t *testing.T) {
 	} {
 		if pair[0] != pair[1] {
 			t.Errorf("%s = %s, the phone makes %s", name, pair[0], pair[1])
+		}
+	}
+}
+
+// ownerAsk is the owner's signed-in app asking about the phones.
+func (b *directBox) ownerAsk(method, target string) (int, map[string]any) {
+	r := httptest.NewRequest(method, target, nil)
+	r.Header.Set("Authorization", "Bearer owner-token")
+	w := httptest.NewRecorder()
+	b.s.auth(b.s.handleBoxDirectPhones)(w, r)
+	var reply map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &reply)
+	return w.Code, reply
+}
+
+func TestBoxPhonesAreListedAndTheLastOneIsNotRemovedByAccident(t *testing.T) {
+	b, p := readyDirectPhone(t)
+
+	code, list := b.ownerAsk(http.MethodGet, "/box/direct/phones")
+	phones, _ := list["phones"].([]any)
+	if code != http.StatusOK || len(phones) != 1 {
+		t.Fatalf("list = %d %v", code, list)
+	}
+	first, _ := phones[0].(map[string]any)
+	if first["id"] != p.id || first["name"] != "My phone" || first["publicKey"] != nil {
+		t.Errorf("listed phone: %v", first)
+	}
+
+	// Somebody who is not the owner sees and removes nothing.
+	for _, bearer := range []string{"", "Bearer ybt_guest"} {
+		for _, method := range []string{http.MethodGet, http.MethodDelete} {
+			r := httptest.NewRequest(method, "/box/direct/phones?id="+p.id+"&last=true", nil)
+			if bearer != "" {
+				r.Header.Set("Authorization", bearer)
+			}
+			w := httptest.NewRecorder()
+			b.s.auth(b.s.handleBoxDirectPhones)(w, r)
+			if w.Code == http.StatusOK {
+				t.Errorf("%s with %q = 200", method, bearer)
+			}
+		}
+	}
+
+	// A phone the box does not know: nothing happened, and the answer says so.
+	if code, reply := b.ownerAsk(http.MethodDelete, "/box/direct/phones?id=phone-9999"); code != http.StatusNotFound || reply["code"] != "BOX_PHONE_UNKNOWN" {
+		t.Errorf("unknown phone = %d %v", code, reply)
+	}
+
+	// The last phone stays unless the request says it knows it is the last.
+	for _, target := range []string{"/box/direct/phones?id=" + p.id, "/box/direct/phones?id=" + p.id + "&last=false", "/box/direct/phones?id=" + p.id + "&sure=true&confirm=true"} {
+		code, reply := b.ownerAsk(http.MethodDelete, target)
+		said, _ := reply["error"].(string)
+		if code != http.StatusConflict || reply["code"] != "BOX_LAST_PHONE" || !strings.Contains(said, "only while it has internet") {
+			t.Fatalf("DELETE %s = %d %v", target, code, reply)
+		}
+	}
+	// The phone itself, beside the box without internet, is told the same.
+	if code, why := p.ask(http.MethodDelete, "/box/direct/phones?id="+p.id, ""); code != http.StatusConflict || why != "BOX_LAST_PHONE" {
+		t.Errorf("the phone removing itself = %d %s", code, why)
+	}
+	if code, _ := p.ask(http.MethodGet, "/kvm/status", ""); code != http.StatusNoContent {
+		t.Fatalf("the last phone was cut off by a refused removal: %d", code)
+	}
+
+	// With two phones, removing one needs nothing extra and says what happens.
+	second := b.phone(t, "phone-0002")
+	second.enrol("owner-token")
+	code, reply := b.ownerAsk(http.MethodDelete, "/box/direct/phones?id=phone-0002")
+	removed, _ := reply["removed"].(map[string]any)
+	if code != http.StatusOK || removed["id"] != "phone-0002" || removed["what"] != boxRemovedPhoneText {
+		t.Fatalf("remove one of two = %d %v", code, reply)
+	}
+
+	// With the acknowledgement the last one goes, and the answer says what that means.
+	code, reply = b.ownerAsk(http.MethodDelete, "/box/direct/phones?id="+p.id+"&last=true")
+	removed, _ = reply["removed"].(map[string]any)
+	left, _ := reply["phones"].([]any)
+	if code != http.StatusOK || removed["what"] != boxLastPhoneGoneText || len(left) != 0 {
+		t.Fatalf("remove the last = %d %v", code, reply)
+	}
+	if code, why := p.ask(http.MethodGet, "/kvm/status", ""); code != http.StatusUnauthorized || why != "BOX_DIRECT_SESSION" {
+		t.Errorf("the removed phone still reaches the box: %d %s", code, why)
+	}
+	for _, text := range []string{boxRemovedPhoneText, boxLastPhoneText, boxLastPhoneGoneText} {
+		if regexp.MustCompile(`(?i)\b(kvm|lease|token|agent|runner|session)s?\b`).MatchString(text) {
+			t.Errorf("text shown to the owner: %q", text)
 		}
 	}
 }

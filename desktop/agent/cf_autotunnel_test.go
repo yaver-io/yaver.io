@@ -43,3 +43,15 @@ func TestCloudflaredAsset(t *testing.T) {
 		t.Fatal("expected unsupported arch error")
 	}
 }
+
+// A box never opens the anonymous quick tunnel, whatever else is true.
+func TestAutoTunnelNeverOnABox(t *testing.T) {
+	t.Setenv("YAVER_BOX", "1")
+	if r, ok := autoTunnelDecision(&Config{}, false, false); ok || r != "box_no_public_tunnel" {
+		t.Fatalf("box must not open a quick tunnel, got %q %v", r, ok)
+	}
+	t.Setenv("YAVER_BOX", "")
+	if _, ok := autoTunnelDecision(&Config{}, false, false); !ok {
+		t.Fatalf("outside box mode the quick tunnel must still run")
+	}
+}

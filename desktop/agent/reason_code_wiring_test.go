@@ -97,6 +97,7 @@ var unwiredReasonCodes = map[string]string{
 	"device.identity_conflict":        "now on a WIRE (/info identityConflict) instead of only a log line; no surface reads it yet — that client is the next piece.",
 	"agent.binary_unrunnable":         "emitted by planRemoteBoxRepair; no surface reads it.",
 	"agent.not_serving":               "emitted by planRemoteBoxRepair; no surface reads it.",
+	"box.needs_yes_in_app":            "emitted by the box's PC tools (box_mcp.go) to the owner's AI tool, which is not a Yaver surface; the app has no screen yet that gives the yes.",
 }
 
 // reasonCodeRidesTheGapEnvelope reports whether this file attaches the code to a

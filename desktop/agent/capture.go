@@ -411,9 +411,19 @@ func (g *captureStreamer) status() map[string]interface{} {
 
 // ── HTTP: MJPEG stream + latest frame (same shape as /ghost/*) ───────────────
 
+// captureOffAdvice says what to do when there is no picture. On a Yaver box the
+// picture is the PC's screen and the apps start it; the Apple TV command the
+// old text named does not exist for a box owner.
+func captureOffAdvice() string {
+	if isYaverBox() {
+		return "there is no picture of the PC yet: open the PC in the Yaver app, or run `yaver kvm doctor` on the box to check the screen cable"
+	}
+	return "capture not running — start with `yaver appletv capture start` or the capture_start verb"
+}
+
 func (s *HTTPServer) handleCaptureStream(w http.ResponseWriter, r *http.Request) {
 	if !captureStream.running() {
-		jsonError(w, http.StatusServiceUnavailable, "capture not running — start with `yaver appletv capture start` or the capture_start verb")
+		jsonError(w, http.StatusServiceUnavailable, captureOffAdvice())
 		return
 	}
 	w.Header().Set("Content-Type", "multipart/x-mixed-replace; boundary=frame")
@@ -457,7 +467,11 @@ func (g *captureStreamer) hdcpStatus() bool {
 
 func (s *HTTPServer) handleCaptureFrame(w http.ResponseWriter, r *http.Request) {
 	if !captureStream.running() {
-		jsonError(w, http.StatusServiceUnavailable, "capture not running")
+		msg := "capture not running"
+		if isYaverBox() {
+			msg = captureOffAdvice()
+		}
+		jsonError(w, http.StatusServiceUnavailable, msg)
 		return
 	}
 	boxLastFrameAsked.Store(time.Now().UnixNano())

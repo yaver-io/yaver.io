@@ -98,6 +98,13 @@ func autoTunnelDecision(cfg *Config, noTunnelFlag bool, tailscaleRunning bool) (
 	switch {
 	case noTunnelFlag || os.Getenv("YAVER_NO_AUTO_TUNNEL") == "1":
 		return "opted_out", false
+	case isYaverBox():
+		// A quick tunnel is an anonymous public name in nobody's account, in front
+		// of this box's API, with no owner check before it and no way to close or
+		// rotate it (docs/BOX_REMOTE_PATH.md, findings 2 and rule 2a). A box is
+		// reached directly, over the owner's Tailscale, or through the relay,
+		// until it gets its own tunnel bound to its owner.
+		return "box_no_public_tunnel", false
 	case tailscaleRunning:
 		return "tailscale_active", false
 	case cfg != nil && len(cfg.CloudflareTunnels) > 0:

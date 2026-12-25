@@ -22,6 +22,10 @@ import (
 // omitted instructions while HTTP included them, so a clean local client never
 // received the very discovery guidance the server claimed to provide.
 func mcpInitializeResult() map[string]interface{} {
+	instructions := boxMCPInstructions
+	if !isYaverBox() {
+		instructions = mcpInstructions()
+	}
 	return map[string]interface{}{
 		"protocolVersion": "2024-11-05",
 		"capabilities": map[string]interface{}{
@@ -31,7 +35,7 @@ func mcpInitializeResult() map[string]interface{} {
 			"name":    "yaver",
 			"version": version,
 		},
-		"instructions": mcpInstructions(),
+		"instructions": instructions,
 	}
 }
 

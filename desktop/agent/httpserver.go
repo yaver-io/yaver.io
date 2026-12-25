@@ -1690,7 +1690,9 @@ func (s *HTTPServer) Start(ctx context.Context) error {
 	// diagnosis had to be done from phone screenshots, which show one end of the
 	// wire. That is how an 8 MB /tasks response spent a long time being
 	// misread as a dead network.
-	handler := withRequestLog(s.ipAllowlist(withCORS(s.browserShortcutOriginRouter(mux))))
+	// boxOnly sits in front of every route, the preview hosts included: a Yaver
+	// box answers the routes in box_routes.go and nothing else.
+	handler := withRequestLog(s.ipAllowlist(withCORS(boxOnly(s.browserShortcutOriginRouter(mux)))))
 	// Stash the wrapped handler + serve context so a later mesh bring-up can add
 	// an additive listener on the overlay IP (addOverlayListener).
 	s.rootHandler = handler
@@ -6563,7 +6565,15 @@ func (s *HTTPServer) handleMCP(w http.ResponseWriter, r *http.Request) {
 			Name string `json:"name"`
 		}
 		_ = json.Unmarshal(req.Params, &tc)
-		if denied := mcpToolDeniedByOwnerGate(tc.Name); denied != nil {
+		if isYaverBox() {
+			// A box has the PC tools only, for its owner only (box_mcp.go).
+			// No model is asked to describe the picture for the client.
+			if r.Header.Get("X-Yaver-Connector") != "" {
+				resp.Result = boxMCPFail(boxNotServedCode, "the PC tools are for the box's owner, signed in")
+			} else {
+				resp.Result = s.handleMCPToolCallWithAddr(req.Params, r.RemoteAddr)
+			}
+		} else if denied := mcpToolDeniedByOwnerGate(tc.Name); denied != nil {
 			resp.Result = mcpToolError(denied.Reason)
 		} else if denied := mcpToolDeniedAsPaidAtLaunch(tc.Name); denied != nil {
 			resp.Result = mcpToolError(denied.Reason)
@@ -6606,6 +6616,12 @@ func (s *HTTPServer) handleMCPToolCallWithAddr(params json.RawMessage, clientAdd
 			},
 			"isError": true,
 		}
+	}
+
+	// On a box this is the only place a tool call goes, over HTTP and over the
+	// command line's own MCP alike: the PC tools, or a named refusal.
+	if isYaverBox() {
+		return boxMCPCall(call.Name, call.Arguments)
 	}
 
 	// Product invariant (2026-08-15): stale MCP clients must not be able to

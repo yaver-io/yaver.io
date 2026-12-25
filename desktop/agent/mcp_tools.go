@@ -2,6 +2,9 @@ package main
 
 // getMCPToolsList returns the full MCP tools list for tools/list responses.
 func (s *HTTPServer) getMCPToolsList() interface{} {
+	if isYaverBox() { // a box lists the PC tools only (box_mcp.go)
+		return boxMCPList()
+	}
 	tools := []map[string]interface{}{
 		// --- Task Management ---
 		{

@@ -149,6 +149,11 @@ func opencodeModelVisionMode() string {
 // clients it replaces image content blocks with structured text analysis
 // (free-first: OCR + optional vision-LLM verdict).
 func (s *HTTPServer) finalizeMCPResult(result interface{}, toolName string) interface{} {
+	if isYaverBox() {
+		// A box hands the PC's picture to the owner's AI tool as it is. Yaver
+		// has no AI of its own: no model is asked to describe it.
+		return result
+	}
 	if s.mcpClientVisionMode() != "text-only" {
 		return result
 	}

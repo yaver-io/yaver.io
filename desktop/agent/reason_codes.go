@@ -1,6 +1,13 @@
 package main
 
 const (
+	// ReasonBoxNeedsYesInApp is "this would turn the PC off, stop a program,
+	// start a tool that asks no permission questions, or could erase a disk, so
+	// it waits for the owner's yes in the Yaver app". Returned by the box's PC
+	// tools (box_mcp.go) to the owner's AI tool. Not retryable by the caller,
+	// and no argument of a tool call is ever the yes: an AI client could send
+	// it itself.
+	ReasonBoxNeedsYesInApp              = "box.needs_yes_in_app"
 	ReasonConnectivityNoViableTransport = "connectivity.no_viable_transport"
 	ReasonConnectivityRelayAuthExpired  = "connectivity.relay.auth_expired"
 	ReasonRunnerCodexNotAuthenticated   = "runner.codex.not_authenticated"

@@ -609,13 +609,22 @@ func boxOwnAddresses(port int) []string {
 	return out
 }
 
+const (
+	boxRemovedPhoneText  = "This phone can no longer use the box without internet. With internet and your sign-in it still can, and it is added again the next time it opens a PC while both are online."
+	boxLastPhoneText     = "This is the only phone that can use the box without internet. Without it the box can be used only while it has internet, until a phone opens a PC again while both are online."
+	boxLastPhoneGoneText = "No phone can use the box without internet now. The box works only while it has internet, until a phone opens a PC again while both are online."
+)
+
 // handleBoxDirectPhones: the phones that may use this box without the internet.
+// GET lists them, DELETE ?id= removes one (the last one only with last=true),
+// POST adds one and needs the owner's sign-in.
 func (s *HTTPServer) handleBoxDirectPhones(w http.ResponseWriter, r *http.Request) {
 	if !isYaverBox() {
 		http.NotFound(w, r)
 		return
 	}
 	d := s.direct()
+	var removed map[string]any
 	switch r.Method {
 	case http.MethodGet:
 	case http.MethodPost:
@@ -638,9 +647,37 @@ func (s *HTTPServer) handleBoxDirectPhones(w http.ResponseWriter, r *http.Reques
 			boxDirectRefuse(w, boxDirectNo(http.StatusBadRequest, "BOX_PHONE_INVALID", "which phone?"))
 			return
 		}
+		known := d.load().Phones
+		found := false
+		for _, p := range known {
+			found = found || p.ID == id
+		}
+		if !found {
+			boxDirectRefuse(w, boxDirectNo(http.StatusNotFound, "BOX_PHONE_UNKNOWN", "the box does not know this phone; nothing was removed"))
+			return
+		}
+		// The last phone is the owner's only way in when the box has no
+		// internet. It goes only when the request says it knows that. This is
+		// not a yes to a question: it is the app showing the sentence below
+		// before it asks again.
+		last := r.URL.Query().Get("last")
+		if len(known) == 1 && last != "true" && last != "1" {
+			jsonReply(w, http.StatusConflict, map[string]any{
+				"ok": false, "code": "BOX_LAST_PHONE", "last": true,
+				"error": "BOX_LAST_PHONE: " + boxLastPhoneText + " Ask again with last=true to remove it.",
+			})
+			return
+		}
 		if err := d.remove(id); err != nil {
 			boxDirectRefuse(w, err)
 			return
+		}
+		removed = map[string]any{"id": id, "what": boxRemovedPhoneText}
+		if len(known) == 1 {
+			removed["what"] = boxLastPhoneGoneText
+		}
+		if boxDirectPhoneOf(r) == id {
+			removed["what"] = removed["what"].(string) + " This phone is that phone: it is disconnected now."
 		}
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -650,12 +687,17 @@ func (s *HTTPServer) handleBoxDirectPhones(w http.ResponseWriter, r *http.Reques
 		ID      string `json:"id"`
 		Name    string `json:"name"`
 		AddedAt int64  `json:"addedAt"`
+		This    bool   `json:"thisPhone,omitempty"` // the phone that is asking, the direct way
 	}
 	phones := []shown{}
+	asking := boxDirectPhoneOf(r)
 	for _, p := range d.load().Phones {
-		phones = append(phones, shown{p.ID, p.Name, p.AddedAt})
+		phones = append(phones, shown{p.ID, p.Name, p.AddedAt, asking != "" && p.ID == asking})
 	}
 	reply := map[string]any{"ok": true, "deviceId": s.deviceID, "phones": phones, "addresses": boxOwnAddresses(s.port)}
+	if removed != nil {
+		reply["removed"] = removed
+	}
 	if keys, err := d.keys(); err == nil {
 		reply["boxPublicKey"] = keys.PublicKeyBase64()
 	} else {

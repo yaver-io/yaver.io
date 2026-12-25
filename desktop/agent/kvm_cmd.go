@@ -13,7 +13,7 @@ import (
 )
 
 func printKVMUsage() {
-	fmt.Println(`yaver kvm — local-first physical PC appliance
+	fmt.Println(`yaver kvm — the box, its USB stick and the PC's picture
 
   yaver kvm discover
   yaver kvm pair --auto --token-file <owner-only-file>
@@ -27,8 +27,17 @@ func printKVMUsage() {
   yaver kvm firmware install --file <verified-ota.bin>
   yaver kvm unpair
 
-The v0 kit is Raspberry Pi 4 + UVC HDMI capture + M5Stack AtomS3U.
-Pairing, frames, leases and actions stay local; Convex is not the data plane.`)
+  status        can the box see the PC's screen and press its keys
+  doctor        check every part, step by step, and say what to fix
+  discover      look for the USB stick on this network
+  pair          tie the USB stick to this box
+  capture       choose which screen cable input shows the PC
+  release-all   let go of every key and mouse button on the PC
+  firmware      put new software on the USB stick
+  unpair        forget the USB stick
+
+The box is a Raspberry Pi 4, an HDMI capture card and an M5Stack AtomS3U stick.
+The picture and the keys stay between the box and the PC; nothing of them is stored on our server.`)
 }
 
 func printKVMJSON(value any, err error) {
