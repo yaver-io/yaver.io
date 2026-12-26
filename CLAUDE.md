@@ -1,5 +1,31 @@
 # Yaver.io — Claude Code Project Guide
 
+## Yaver is the box (owner, 2026-12-26)
+
+**Yaver pivoted. It is one product: the Yaver Box.** A Raspberry Pi, a USB
+stick that acts as keyboard and mouse, and an HDMI capture card next to a PC.
+It keeps the PC on, starts the owner's AI tools again, and shows and controls
+the PC's real screen from phone, web, TV and watch, also in the BIOS.
+
+- **Yaver has no AI of its own.** The owner already uses AI tools on the PC
+  (console or desktop apps). Yaver keeps that PC alive and reachable; it does
+  not run, wrap or bill any model.
+- **Everything else in this file describes the OLD product** (coding agents,
+  runners, tasks, Hermes push, hot reload, feedback SDKs, relay, cloud
+  workspaces, Studio, voice coding, git integrations, store tooling, and the
+  rest). It is obsolete and is being DELETED, code and database tables. Do not
+  build on it, fix it, or port it to a new surface. Until a section is
+  deleted, read it only to understand code you are about to remove.
+- **Where the box lives:** `desktop/agent/box_*.go`, `kvm*.go`, `capture.go`;
+  `hardware/`; `signin/`; `cloudflare/box-gate/`; mobile `box.tsx`, `pcs.tsx`,
+  `pc-*.tsx`; `web/app/pcs`; backend `boxes.ts`, `boxPolicy.ts`,
+  `ownership.ts`. Remote path: `docs/BOX_REMOTE_PATH.md`.
+- **State and what is left:** `HANDOFF_BOX_2026-12-26.md`. What to delete:
+  `docs/BOX_UNUSED_STACK_AUDIT.md`.
+- The rules below about safety still hold for the box: never commit secrets,
+  one user never reaches another's data, prove a guard by breaking it, pathspec
+  commits, Hetzner metered, deploy through `./deploy/deploy.sh`.
+
 ## Read This First
 
 **Markdown files drift. Code is the source of truth.** This file,
