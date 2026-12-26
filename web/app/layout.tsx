@@ -19,7 +19,7 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
-  title: "Yaver \u2014 Your PC, from your phone",
+  title: "Yaver \u2014 Your PC stays up",
   description:
     "See your PC\u2019s screen on your phone and use its keyboard and mouse, even in the BIOS or when it will not start.",
   keywords: ["KVM over phone", "control PC from phone", "BIOS from phone", "headless PC", "open source KVM", "boot menu remote"],
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
   },
   openGraph: {
-    title: "Yaver \u2014 Your PC, from your phone",
+    title: "Yaver \u2014 Your PC stays up",
     description:
       "See your PC\u2019s screen on your phone and use its keyboard and mouse, even in the BIOS or when it will not start.",
     url: "https://yaver.io",
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Yaver \u2014 Your PC, from your phone",
+    title: "Yaver \u2014 Your PC stays up",
     description:
       "See your PC\u2019s screen on your phone and use its keyboard and mouse, even in the BIOS or when it will not start.",
     images: ["/og-image.png"],

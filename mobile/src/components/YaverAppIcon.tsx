@@ -31,7 +31,7 @@ export function YaverAppIcon({
 const styles = StyleSheet.create({
   tile: {
     overflow: "hidden",
-    backgroundColor: "#2a3fd0",
+    backgroundColor: "#b8431a",
   },
   image: {
     width: "100%",

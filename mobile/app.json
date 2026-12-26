@@ -13,7 +13,7 @@
       "assets/**"
     ],
     "splash": {
-      "backgroundColor": "#2A3FD0",
+      "backgroundColor": "#B8431A",
       "image": "./assets/icon.png",
       "imageWidth": 200
     },
@@ -63,7 +63,7 @@
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#2A3FD0"
+        "backgroundColor": "#B8431A"
       },
       "permissions": [
         "RECORD_AUDIO",
@@ -127,7 +127,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#2A3FD0",
+          "backgroundColor": "#B8431A",
           "image": "./assets/icon.png",
           "imageWidth": 200
         }
