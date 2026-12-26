@@ -103,6 +103,25 @@ What the audit of the two Macs found:
   half is written (`desktop/agent/main.go`, the `yaver auth` listener) and a
   CLI is released.
 
+## Clean-up in progress on the Mac mini
+
+Session `yaver-cleanup-1226`, started 26.12 after the owner's yes to deleting
+the old product. It works in its own checkout, follows the removal order in
+`docs/BOX_UNUSED_STACK_AUDIT.md`, builds and tests the box after each step,
+and writes `REPORT_BOX_CLEANUP_2026-12-26.md` as it goes.
+
+- It commits and pushes to `main`; it deploys nothing. The backend change
+  (old routes, files and 75 tables removed) needs `./deploy/deploy.sh backend`
+  afterwards.
+- It leaves the phone app and the TV, watch and headset code alone until the
+  Apple uploads are finished, and leaves `relay/` until guest access has moved
+  to grants.
+- Its report ends with a list for the owner: backend settings and the old
+  relay server to switch off.
+
+The audit itself is committed: `docs/BOX_UNUSED_STACK_AUDIT.md`. About 70 % of
+the repository's lines belong to the old product.
+
 ## Left to build, in order
 
 ### 1. Delete the old product
