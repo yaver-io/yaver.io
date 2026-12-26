@@ -59,3 +59,40 @@ in 24 h.
   during this round; they are not part of this report.
 - PlatformIO was installed for the firmware build in a venv on the mini's external volume, not in the repo.
   The firmware's `.pio` build dir and the tvOS DerivedData were removed after their builds.
+
+## Signing readiness, 26.12
+
+- `~/.appstoreconnect/yaver.env` (mode 600) written with the four Apple lines from the old setup; the key file it names exists.
+  The App Store Connect API answered; no certificate or profile was revoked or deleted.
+- New keychain `yaver-ci` with a random password, kept only in `~/.yaver/local-secrets.env` (mode 600) under the names
+  CLAUDE.md gives. One new **Apple Development** certificate was created through the API and imported, plus Apple's
+  WWDR G3 intermediate (its sha256 checked against apple.com). No Distribution certificate was created; export uses
+  cloud-managed signing through the API key. Signing is by SHA-1 because a Talos keychain holds an identity with the same name.
+- Keychain search list: every build ran inside a wrapper that saved the list and default keychain and put them back on exit.
+  One mishap during the first probe: a zsh quoting slip set the list to a single wrong entry for a moment; it was restored
+  by hand at once to the original two keychains. At the end of the session the list is the original one again, checked.
+- Proof: the codesign probe passed (team id matches). The iOS proof archive (c97f6c6f) failed on a watch compile error,
+  fixed in d096e1e0; it was never uploaded. Apple TV was not reached.
+- Android (step E): only a debug keystore was found on this Mac. No `yaver-upload` keystore and no Play service-account file.
+- Commits of this round: 0e5a3f20 (Info.plist permission texts from app.json), d096e1e0 (watch target compiles PcPower.swift),
+  e7587aab (restore `apple/PlainSSH`: the iPhone project builds it as a local package; the cleanup must keep it while the
+  phone app exists).
+
+## Final state, 26.12 ~16:15
+
+The owner stopped all Yaver work ("yaver focus is talos", "stop yaver"). Nothing was uploaded to TestFlight in this round.
+
+| App | State |
+|---|---|
+| iPhone (with embedded Watch) | not uploaded: job cancelled during pod install (the build disk had stalled); last attempt at e7587aab |
+| Apple TV | not started |
+| Apple Watch | ships inside the iPhone archive; not uploaded |
+| visionOS | not started |
+| macOS (Mac App Store lane) | not started |
+| Android | skipped by the owner |
+
+Build output on the external disk (iOS DerivedData, the never-uploaded proof archive, the build worktree with Pods) is
+deleted by a background cleaner once that disk responds again. Kept: signing key file, `yaver-ci` keychain and its secrets
+file, this report. The release session no longer touches mobile/, tvos/, watch/ or visionos/.
+
+stopped: owner stopped Yaver work on 26.12 (Talos first); no uploads made
