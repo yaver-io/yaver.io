@@ -7420,7 +7420,7 @@ http.route({
       machineId: machineId as any,
     });
     // Missing and foreign are one answer (ownership.ts).
-    if (!ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
+    if (!machine || !ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
     const managedDenied = denyNonYaverManagedMachine(machine);
     if (managedDenied) return managedDenied;
     const authorized = body.authorized === false ? false : true;
@@ -7524,7 +7524,7 @@ http.route({
     if (!machineId) return errorResponse("machineId is required", 400);
     const machine = await ctx.runQuery(internal.cloudMachines.getInternal, { machineId: machineId as any });
     // Missing and foreign are one answer (ownership.ts).
-    if (!ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
+    if (!machine || !ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
     const managedDenied = denyNonYaverManagedMachine(machine);
     if (managedDenied) return managedDenied;
     if (machine.subscriptionId) {
@@ -8138,7 +8138,7 @@ http.route({
       machineId: machineId as any,
     });
     // Missing and foreign are one answer (ownership.ts).
-    if (!ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
+    if (!machine || !ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
     const managedDenied = denyNonYaverManagedMachine(machine);
     if (managedDenied) return managedDenied;
     // Idempotent: already parked.
@@ -8201,7 +8201,7 @@ http.route({
       machineId: machineId as any,
     });
     // Missing and foreign are one answer (ownership.ts).
-    if (!ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
+    if (!machine || !ownedRow(machine, session.userDocId)) return errorResponse(MACHINE_NOT_FOUND, 404);
     const managedDenied = denyNonYaverManagedMachine(machine);
     if (managedDenied) return managedDenied;
     if (machine.status === "active") {
