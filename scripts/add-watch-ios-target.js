@@ -41,6 +41,7 @@ const SOURCE_RELATIVE_TO_GROUP = [
   "Complications.swift",
   "YaverNativeCatalog.swift",
   "BoxLifecycle.swift",
+  "PcPower.swift",
   "Views/RootView.swift",
   "Views/ConfirmView.swift",
   "Views/SignInView.swift",
