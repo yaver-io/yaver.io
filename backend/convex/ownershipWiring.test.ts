@@ -123,7 +123,7 @@ test("pre-made devices, tickets, removed boxes, machines, export and mesh use th
   assert.ok(route("/devices/register").includes('"device_removed"'), "the refusal must be named, not a server error");
   const http = src("http.ts");
   assert.ok(!http.includes('"Not your machine"') && !src("cloudMachines.ts").includes('"Not your machine"'), "a foreign machine is told apart from a missing one again");
-  assert.ok((http.match(/if \(!ownedRow\(machine, session\.userDocId\)\) return errorResponse\(MACHINE_NOT_FOUND, 404\);/g) ?? []).length >= 4);
+  assert.ok((http.match(/if \(!machine \|\| !ownedRow\(machine, session\.userDocId\)\) return errorResponse\(MACHINE_NOT_FOUND, 404\);/g) ?? []).length >= 4);
   const pause = fnBody("cloudLifecycle.ts", "pauseMachine");
   assert.ok(pause.indexOf("isYaverManagedMachine(machine)") > 0 && pause.indexOf("isYaverManagedMachine(machine)") < pause.indexOf("HCLOUD_TOKEN"));
   const exp = fnBody("admin.ts", "exportUserBundleById");
