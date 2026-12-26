@@ -172,7 +172,9 @@ func classifyRecoveryIngress(r *http.Request, cfg *Config) recoveryIngressVerdic
 		return recoveryIngressVerdict{Allowed: false, Reason: "could not determine caller IP"}
 	}
 	switch {
-	case ip.IsLoopback():
+	// Not on a box: its tunnel connects from 127.0.0.1 (box_grant.go), so there
+	// a loopback caller is judged like one from the internet, below.
+	case ip.IsLoopback() && !isYaverBox():
 		return recoveryIngressVerdict{Allowed: true, Transport: "loopback", Reason: "local loopback"}
 	case ip.IsPrivate() || ip.IsLinkLocalUnicast():
 		return recoveryIngressVerdict{Allowed: true, Transport: "lan", Reason: "private LAN"}

@@ -215,6 +215,13 @@ func (s *HTTPServer) handleAuthReloadFromDisk(w http.ResponseWriter, r *http.Req
 		http.Error(w, "load config failed", http.StatusInternalServerError)
 		return
 	}
+	// On a box "loopback" proves nothing: its tunnel connects from 127.0.0.1
+	// (box_grant.go). The caller shows it can read the box's own config file,
+	// which the box's own sign-in command can and a request from outside cannot.
+	if isYaverBox() && !secretEqual(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), strings.TrimSpace(cfg.AuthToken)) {
+		http.Error(w, "on a box this needs the box's own sign-in", http.StatusForbidden)
+		return
+	}
 	token := strings.TrimSpace(cfg.AuthToken)
 	if token == "" {
 		http.Error(w, "no auth token on disk", http.StatusBadRequest)

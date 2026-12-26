@@ -51,6 +51,9 @@ var boxServedRoutes = []boxRoute{
 	{"/capture/frame.jpg", false, "one picture of the PC's screen"},
 
 	// The box itself: its network, and phones that may use it without internet.
+	// From outside, through the box's tunnel, the app first asks
+	// POST /box/direct/grant-open (box_grant.go). It is answered by the gate in
+	// front of the routes and is covered by this line; it needs no line of its own.
 	{"/box/", true, "the box's own settings"},
 
 	// The owner's own AI tool. On a box it lists and runs the box tools only

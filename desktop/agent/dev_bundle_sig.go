@@ -310,6 +310,11 @@ func isLoopbackRequest(r *http.Request) bool {
 	if isRelayBridged(r) {
 		return false
 	}
+	// Nor is anyone on a Yaver box: its tunnel connects from 127.0.0.1
+	// (box_grant.go), so there a loopback peer may be a stranger.
+	if isYaverBox() {
+		return false
+	}
 	// Trust ONLY the real transport peer (RemoteAddr via clientIP, which does
 	// not honor X-Forwarded-For), never the Host header. The Host header is
 	// fully attacker-controlled on a direct LAN request — trusting it let a

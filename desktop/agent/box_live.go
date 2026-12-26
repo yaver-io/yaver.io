@@ -36,6 +36,8 @@ const (
 type boxViewer struct {
 	pc     *webrtc.PeerConnection
 	ticket string // "" for the owner
+	share  string // the share of a guest who came from outside (box_grant.go)
+	remote bool   // came from outside, through the box's tunnel
 	sent   uint64 // relayed bytes already reported
 	once   sync.Once
 }
@@ -327,7 +329,7 @@ func (s *HTTPServer) handleBoxLive(w http.ResponseWriter, r *http.Request) {
 		kvmFail(w, http.StatusServiceUnavailable, err)
 		return
 	}
-	answer, err := s.answerBoxViewer(req.Offer, boxTicketOf(r), []webrtc.ICEServer{{URLs: []string{boxStunURL}}})
+	answer, err := s.answerBoxViewer(req.Offer, boxTicketOf(r), []webrtc.ICEServer{{URLs: []string{boxStunURL}}}, r)
 	if err != nil {
 		kvmFail(w, http.StatusConflict, err)
 		return
@@ -335,12 +337,19 @@ func (s *HTTPServer) handleBoxLive(w http.ResponseWriter, r *http.Request) {
 	jsonReply(w, http.StatusOK, map[string]any{"ok": true, "answer": answer})
 }
 
-func (s *HTTPServer) answerBoxViewer(offer, ticket string, servers []webrtc.ICEServer) (string, error) {
+// from is the request that asked, when there is one: a viewer who came from
+// outside is remembered as such, so the end of a share ends its picture.
+func (s *HTTPServer) answerBoxViewer(offer, ticket string, servers []webrtc.ICEServer, from ...*http.Request) (string, error) {
 	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{ICEServers: servers})
 	if err != nil {
 		return "", err
 	}
 	v := &boxViewer{pc: pc, ticket: ticket}
+	if len(from) == 1 && from[0] != nil {
+		if who, ok := boxRemoteOf(from[0]); ok {
+			v.remote, v.share = true, who.share
+		}
+	}
 	track, err := boxVideo.join(v)
 	if err != nil {
 		_ = pc.Close()
@@ -389,5 +398,8 @@ func (s *HTTPServer) answerBoxViewer(offer, ticket string, servers []webrtc.ICES
 	case <-time.After(3 * time.Second):
 	}
 	go s.watchBoxViewer(v)
+	if v.share != "" {
+		go s.watchBoxShareViewer(v)
+	}
 	return pc.LocalDescription().SDP, nil
 }

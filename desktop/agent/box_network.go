@@ -273,5 +273,9 @@ func (s *HTTPServer) handleBoxNetwork(w http.ResponseWriter, r *http.Request) {
 	view := boxNetLast.view
 	boxNetLast.mu.Unlock()
 	w.Header().Set("Cache-Control", "no-store")
-	jsonReply(w, http.StatusOK, view)
+	// Whether the box can be reached from outside, and if not, why (box_grant.go).
+	jsonReply(w, http.StatusOK, struct {
+		boxNetView
+		Remote boxRemoteView `json:"remote"`
+	}{view, s.boxRemoteView()})
 }

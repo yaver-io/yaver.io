@@ -2255,6 +2255,11 @@ func nudgeRunningDaemonToReloadAuth() {
 	if err != nil {
 		return
 	}
+	// A box does not trust a caller for being local (box_grant.go); it wants the
+	// sign-in this command has just written to disk. Sent to 127.0.0.1 only.
+	if cfg, cfgErr := LoadConfig(); cfgErr == nil && cfg != nil && strings.TrimSpace(cfg.AuthToken) != "" {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(cfg.AuthToken))
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return
@@ -4138,6 +4143,9 @@ func runServe(args []string) {
 	// Free off-LAN path now that the shared relay is gone: Tailscale if the
 	// user has it, otherwise an auto-managed Cloudflare tunnel (cf_autotunnel.go).
 	go runAutoTunnel(ctx, cfg, *httpPort, *noTunnel)
+	// A box's own named tunnel (box_tunnel.go). Off unless this is a box with a
+	// coordination service configured; it says which in one log line.
+	go runBoxTunnel(ctx, httpServer)
 
 	// Out-of-band SSH control channel (dormant unless YAVER_SSH_CONTROL is set).
 	// The redundant, always-available control/task/self-heal channel — see
@@ -7570,6 +7578,17 @@ func runDoctor() {
 		pass("configured")
 	} else {
 		warning("not set — run `yaver init` or `yaver config bootstrap-secret <value>`")
+	}
+
+	if isYaverBox() {
+		check("Box: reachable from outside its network")
+		for _, line := range boxRemoteDoctor() {
+			if line.ok {
+				pass(line.text)
+			} else {
+				warning(line.text)
+			}
+		}
 	}
 
 	check("Mobile auth recovery")

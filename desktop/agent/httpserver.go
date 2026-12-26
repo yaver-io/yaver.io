@@ -63,6 +63,10 @@ type HTTPServer struct {
 	boxDirectOnce  sync.Once
 	boxDirectState *boxDirect
 
+	// Requests that reach this box from outside, through its tunnel (box_grant.go).
+	boxRemoteOnce  sync.Once
+	boxRemoteState *boxRemote
+
 	// operatorMode marks this box as part of a Yaver-operated compute fleet.
 	// It disables the paired-token owner fast-path so the operator principal
 	// remains the only owner-equivalent identity. Default false.
@@ -1692,7 +1696,11 @@ func (s *HTTPServer) Start(ctx context.Context) error {
 	// misread as a dead network.
 	// boxOnly sits in front of every route, the preview hosts included: a Yaver
 	// box answers the routes in box_routes.go and nothing else.
-	handler := withRequestLog(s.ipAllowlist(withCORS(boxOnly(s.browserShortcutOriginRouter(mux)))))
+	// boxRemoteGate sits right behind it: a request that came through the box's
+	// tunnel passes only with a grant and its proof (box_grant.go), whatever the
+	// route's own sign-in rule is.
+	handler := withRequestLog(s.ipAllowlist(withCORS(boxOnly(s.boxRemoteGate(s.browserShortcutOriginRouter(mux))))))
+	s.startBoxTunnelListener(ctx, handler)
 	// Stash the wrapped handler + serve context so a later mesh bring-up can add
 	// an additive listener on the overlay IP (addOverlayListener).
 	s.rootHandler = handler
@@ -2235,7 +2243,9 @@ func (s *HTTPServer) authOrLocalhost(next http.HandlerFunc) http.HandlerFunc {
 			remoteIP = remoteIP[:idx]
 		}
 		remoteIP = strings.Trim(remoteIP, "[]")
-		if remoteIP == "127.0.0.1" || remoteIP == "::1" || remoteIP == "localhost" {
+		// Not on a box: its tunnel connects from 127.0.0.1, so there "local" is
+		// what a stranger from the internet looks like (box_grant.go).
+		if !isYaverBox() && (remoteIP == "127.0.0.1" || remoteIP == "::1" || remoteIP == "localhost") {
 			next(w, r)
 			return
 		}
@@ -2287,6 +2297,23 @@ func stripDelegatedRequestHeaders(r *http.Request) {
 func (s *HTTPServer) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		stripDelegatedRequestHeaders(r)
+		// From outside, through the box's tunnel (box_grant.go). The gate in
+		// front already proved the grant and the caller; the route is checked
+		// here once more. A request from the tunnel that the gate did not
+		// prove gets nothing: no sign-in is taken from it. Said twice on
+		// purpose, so removing the gate from the chain does not open the box.
+		if who, ok := boxRemoteOf(r); ok {
+			if !isYaverBox() || !boxRemoteMay(who.role, r.Method, r.URL.Path) {
+				boxRemoteRefuse(w, errBoxGrantRoute)
+				return
+			}
+			next(w, r)
+			return
+		}
+		if isYaverBox() && boxCameThroughTunnel(r) {
+			boxRemoteRefuse(w, errBoxGrantSignIn)
+			return
+		}
 		if sessionToken := r.URL.Query().Get("browser_session"); sessionToken != "" {
 			if s.validateBrowserSession(sessionToken, r.URL.Path) {
 				next(w, r)
@@ -2621,6 +2648,11 @@ func (s *HTTPServer) authSDK(next http.HandlerFunc) http.HandlerFunc {
 // call isRelayBridged from it too.
 func isLocalLoopbackRequest(r *http.Request) bool {
 	if isRelayBridged(r) {
+		return false
+	}
+	// A box's tunnel connects from 127.0.0.1 (box_grant.go): on a box nobody is
+	// trusted for being local.
+	if isYaverBox() {
 		return false
 	}
 	if r.Header.Get("X-Forwarded-For") != "" {
