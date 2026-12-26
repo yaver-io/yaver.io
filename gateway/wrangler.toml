@@ -1,7 +1,0 @@
-# Retired hosted-inference gateway. It remains deployable only as a 410
-# tombstone for old clients. It has no secret, KV, Durable Object, Queue, D1,
-# or R2 bindings and never reads request bodies or Authorization headers.
-
-name = "yaver-gateway"
-main = "src/index.ts"
-compatibility_date = "2024-11-01"
